@@ -66,12 +66,12 @@ class CompteServiceTest {
     @Test
     @DisplayName("Comptes de démonstration : admin et user créés une seule fois, connexion avec 1234")
     void comptesDeDemonstration() {
-        Utilisateur admin = comptes.creerGerantSiAbsent("Admin", "Complexe", "admin@complexe.tn", "1234");
-        Utilisateur user = comptes.creerClientSiAbsent("User", "Démo", "user@complexe.tn", "1234");
+        Utilisateur admin = comptes.creerGerantSiAbsent("Admin", "Complexe", "admin@gmail.com", "1234");
+        Utilisateur user = comptes.creerClientSiAbsent("User", "Démo", "user@gmail.com", "1234");
 
-        assertTrue(comptes.seConnecter("admin@complexe.tn", "1234").estGerant());
-        assertTrue(!comptes.seConnecter("user@complexe.tn", "1234").estGerant());
-        assertEquals(admin.getId(), comptes.creerGerantSiAbsent("Admin", "Complexe", "admin@complexe.tn", "1234").getId());
-        assertEquals(user.getId(), comptes.creerClientSiAbsent("User", "Démo", "user@complexe.tn", "1234").getId());
+        assertTrue(comptes.seConnecter("admin@gmail.com", "1234").estGerant());
+        assertTrue(!comptes.seConnecter("user@gmail.com", "1234").estGerant());
+        assertEquals(admin.getId(), comptes.creerGerantSiAbsent("Admin", "Complexe", "admin@gmail.com", "1234").getId());
+        assertEquals(user.getId(), comptes.creerClientSiAbsent("User", "Démo", "user@gmail.com", "1234").getId());
     }
 }

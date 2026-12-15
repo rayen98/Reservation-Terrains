@@ -73,7 +73,7 @@ class InterfaceTest {
         Dialogues.confirmation = question -> true;
 
         app = Application.enMemoire(new EnvoyeurEmailMemoire(), Clock.systemDefaultZone());
-        gerant = app.comptes().creerGerantSiAbsent("Admin", "Gérant", "gerant@complexe.tn", "admin123");
+        gerant = app.comptes().creerGerantSiAbsent("Admin", "Gérant", "gerant@gmail.com", "admin123");
         client = app.comptes().creerCompte("Ben Ali", "Sami", "sami@test.tn", null, "secret", Profil.NORMAL);
         app.terrains().ajouter(gerant, "Padel 1", TypeTerrain.PADEL, LocalTime.of(8, 0), LocalTime.of(23, 0),
                 new BigDecimal("40"), new BigDecimal("5"));

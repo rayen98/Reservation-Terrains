@@ -24,15 +24,15 @@ mvn compile exec:java
 
 Dans VS Code, on peut aussi lancer directement la classe `com.complexe.reservation.Lanceur`.
 
-**Compte gérant** créé automatiquement au premier démarrage : `gerant@complexe.tn` / `gerant123`
+**Compte gérant** créé automatiquement au premier démarrage : `gerant@gmail.com` / `gerant123`
 (à changer avant toute utilisation réelle). Les clients créent leur compte depuis l'écran d'accueil.
 
 **Comptes de démonstration**, créés aussi au premier démarrage sur chaque poste :
 
 | Compte | E-mail | Mot de passe |
 |---|---|---|
-| Admin (gérant) | `admin@complexe.tn` | `1234` |
-| User (client) | `user@complexe.tn` | `1234` |
+| Admin (gérant) | `admin@gmail.com` | `1234` |
+| User (client) | `user@gmail.com` | `1234` |
 
 ## Interface (JavaFX)
 

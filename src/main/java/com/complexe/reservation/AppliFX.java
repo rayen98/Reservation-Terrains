@@ -19,10 +19,10 @@ import javafx.util.Duration;
  */
 public class AppliFX extends javafx.application.Application {
 
-    static final String EMAIL_GERANT = "gerant@complexe.tn";
+    static final String EMAIL_GERANT = "gerant@gmail.com";
     static final String MOT_DE_PASSE_GERANT = "gerant123";
-    static final String EMAIL_ADMIN = "admin@complexe.tn";
-    static final String EMAIL_USER = "user@complexe.tn";
+    static final String EMAIL_ADMIN = "admin@gmail.com";
+    static final String EMAIL_USER = "user@gmail.com";
     static final String MOT_DE_PASSE_DEMO = "1234";
 
     @Override

@@ -37,7 +37,7 @@ public final class Main {
         Application app = Application.enMemoire(new EnvoyeurEmailJournal(), horloge);
 
         titre("Mise en place (gérant, terrains, clients)");
-        Utilisateur gerant = app.comptes().creerGerantSiAbsent("Admin", "Gérant", "gerant@complexe.tn", "admin123");
+        Utilisateur gerant = app.comptes().creerGerantSiAbsent("Admin", "Gérant", "gerant@gmail.com", "admin123");
         Terrain padel = app.terrains().ajouter(gerant, "Padel 1", TypeTerrain.PADEL, LocalTime.of(8, 0),
                 LocalTime.of(23, 0), new BigDecimal("40"), new BigDecimal("5"));
         app.terrains().ajouter(gerant, "Foot 5 A", TypeTerrain.FOOT5, LocalTime.of(8, 0), LocalTime.of(23, 0),

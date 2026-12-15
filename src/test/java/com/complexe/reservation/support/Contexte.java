@@ -36,7 +36,7 @@ public class Contexte {
     public final Terrain foot;
 
     public Contexte() {
-        gerant = app.comptes().creerGerantSiAbsent("Admin", "Gérant", "gerant@complexe.tn", "admin123");
+        gerant = app.comptes().creerGerantSiAbsent("Admin", "Gérant", "gerant@gmail.com", "admin123");
         client = app.comptes().creerCompte("Ben Ali", "Sami", "sami@test.tn", "20000000", "secret1", Profil.NORMAL);
         etudiant = app.comptes().creerCompte("Trabelsi", "Lina", "lina@test.tn", "21000000", "secret2",
                 Profil.ETUDIANT);
