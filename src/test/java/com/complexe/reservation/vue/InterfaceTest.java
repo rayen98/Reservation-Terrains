@@ -1,0 +1,208 @@
+package com.complexe.reservation.vue;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import com.complexe.reservation.controleur.ControleurClient;
+import com.complexe.reservation.controleur.ControleurGerant;
+import com.complexe.reservation.controleur.ControleurVisiteur;
+import com.complexe.reservation.modele.Application;
+import com.complexe.reservation.modele.Profil;
+import com.complexe.reservation.modele.TypeTerrain;
+import com.complexe.reservation.modele.Utilisateur;
+import com.complexe.reservation.modele.service.DemandeReservation;
+import com.complexe.reservation.support.EnvoyeurEmailMemoire;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
+import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+import javafx.scene.control.TableView;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Construit les vrais écrans JavaFX (sans les afficher), ouvre chaque onglet et appuie sur les boutons
+ * d'une réservation complète. Vérifie qu'aucun écran ne provoque d'erreur.
+ */
+class InterfaceTest {
+
+    private static boolean javafxDisponible;
+
+    private final List<String> erreurs = new ArrayList<>();
+    private final List<String> infos = new ArrayList<>();
+    private Application app;
+    private Utilisateur gerant;
+    private Utilisateur client;
+
+    @BeforeAll
+    static void demarrerJavaFx() {
+        try {
+            Platform.startup(() -> {
+            });
+            javafxDisponible = true;
+        } catch (IllegalStateException dejaDemarre) {
+            javafxDisponible = true;
+        } catch (RuntimeException | UnsatisfiedLinkError e) {
+            javafxDisponible = false;
+        }
+    }
+
+    @BeforeEach
+    void preparer() {
+        assumeTrue(javafxDisponible, "JavaFX indisponible sur cette machine");
+        Dialogues.afficheurErreur = erreurs::add;
+        Dialogues.afficheurInfo = infos::add;
+        Dialogues.confirmation = question -> true;
+
+        app = Application.enMemoire(new EnvoyeurEmailMemoire(), Clock.systemDefaultZone());
+        gerant = app.comptes().creerGerantSiAbsent("Admin", "Gérant", "gerant@complexe.tn", "admin123");
+        client = app.comptes().creerCompte("Ben Ali", "Sami", "sami@test.tn", null, "secret", Profil.NORMAL);
+        app.terrains().ajouter(gerant, "Padel 1", TypeTerrain.PADEL, LocalTime.of(8, 0), LocalTime.of(23, 0),
+                new BigDecimal("40"), new BigDecimal("5"));
+        app.terrains().ajouter(gerant, "Foot 5 A", TypeTerrain.FOOT5, LocalTime.of(8, 0), LocalTime.of(23, 0),
+                new BigDecimal("80"), new BigDecimal("20"));
+    }
+
+    @Test
+    @DisplayName("Espace visiteur : disponibilités et tarifs s'affichent")
+    void espaceVisiteur() throws Exception {
+        surFx(() -> new ControleurVisiteur(app).vue());
+        assertEquals(List.of(), erreurs);
+    }
+
+    @Test
+    @DisplayName("Espace client : réserver via les boutons, puis voir la réservation dans ses onglets")
+    void espaceClient() throws Exception {
+        surFx(() -> {
+            TabPane onglets = (TabPane) new ControleurClient(app, client).vue();
+            ouvrirTous(onglets);
+            Tab reserver = onglets.getTabs().getFirst();
+            bouton(reserver, "Voir les terrains libres").fire();
+            bouton(reserver, "Confirmer la réservation").fire();
+            ouvrirTous(onglets);
+        });
+
+        assertEquals(List.of(), erreurs);
+        assertTrue(infos.getFirst().startsWith("Réservation n°1 enregistrée"), infos.toString());
+        assertEquals(1, app.reservations().reservationsDuClient(client).size());
+    }
+
+    @Test
+    @DisplayName("Espace gérant : tous les onglets s'ouvrent sans erreur")
+    void espaceGerant() throws Exception {
+        surFx(() -> ouvrirTous((TabPane) new ControleurGerant(app, gerant).vue()));
+        assertEquals(List.of(), erreurs);
+    }
+
+    @Test
+    @DisplayName("Planning : changer de jour (flèches ou calendrier) affiche les réservations de ce jour")
+    void planningChangeDeJour() throws Exception {
+        LocalDate aujourdhui = LocalDate.now();
+        LocalDate demain = aujourdhui.plusDays(1);
+        int terrainId = app.terrains().lister().getFirst().getId();
+        app.reservations().reserver(client,
+                new DemandeReservation(terrainId, demain, LocalTime.of(18, 0), 60, 4, false, false));
+
+        surFx(() -> {
+            TabPane onglets = (TabPane) new ControleurGerant(app, gerant).vue();
+            new Scene(onglets, 1150, 740);
+            onglets.applyCss(); // crée le champ texte du calendrier, comme dans la vraie fenêtre
+            onglets.layout();
+            Tab planning = onglets.getTabs().getFirst();
+            DatePicker jour = noeud(planning, DatePicker.class);
+            TableView<?> table = noeud(planning, TableView.class);
+            assertEquals(Saisie.date(aujourdhui).getConverter().toString(aujourdhui), jour.getEditor().getText());
+
+            bouton(planning, "▶").fire();
+            assertEquals(demain, jour.getValue());
+            assertEquals(1, table.getItems().size());
+
+            bouton(planning, "◀").fire();
+            assertEquals(aujourdhui, jour.getValue());
+            assertEquals(0, table.getItems().size());
+
+            jour.setValue(demain); // choix dans le calendrier
+            assertEquals(demain, jour.getValue());
+            assertEquals(1, table.getItems().size());
+        });
+        assertEquals(List.of(), erreurs);
+    }
+
+    @Test
+    @DisplayName("ENF07 : une saisie invalide est refusée avec un message, sans planter")
+    void saisieInvalide() throws Exception {
+        surFx(() -> {
+            TabPane onglets = (TabPane) new ControleurGerant(app, gerant).vue();
+            Tab terrains = onglets.getTabs().stream().filter(t -> t.getText().startsWith("Terrains")).findFirst()
+                    .orElseThrow();
+            bouton(terrains, "Ajouter comme nouveau terrain").fire(); // champs vides
+        });
+        assertEquals(1, erreurs.size());
+        assertTrue(erreurs.getFirst().startsWith("Nombre invalide"), erreurs.toString());
+    }
+
+    private static void ouvrirTous(TabPane onglets) {
+        for (Tab tab : onglets.getTabs()) {
+            onglets.getSelectionModel().select(tab);
+        }
+    }
+
+    private static <T extends Node> T noeud(Tab tab, Class<T> type) {
+        return noeuds(tab.getContent()).filter(type::isInstance).map(type::cast).findFirst()
+                .orElseThrow(() -> new AssertionError("Élément introuvable : " + type.getSimpleName()));
+    }
+
+    private static Button bouton(Tab tab, String texte) {
+        return noeuds(tab.getContent())
+                .filter(n -> n instanceof Button b && texte.equals(b.getText()))
+                .map(Button.class::cast)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Bouton introuvable : " + texte));
+    }
+
+    private static Stream<Node> noeuds(Node racine) {
+        Stream<Node> enfants = Stream.empty();
+        if (racine instanceof ScrollPane defilement && defilement.getContent() != null) {
+            enfants = noeuds(defilement.getContent());
+        } else if (racine instanceof Parent parent) {
+            enfants = parent.getChildrenUnmodifiable().stream().flatMap(InterfaceTest::noeuds);
+        }
+        return Stream.concat(Stream.of(racine), enfants);
+    }
+
+    private static void surFx(Runnable action) throws Exception {
+        CountDownLatch fini = new CountDownLatch(1);
+        AtomicReference<Throwable> echec = new AtomicReference<>();
+        Platform.runLater(() -> {
+            try {
+                action.run();
+            } catch (Throwable t) {
+                echec.set(t);
+            } finally {
+                fini.countDown();
+            }
+        });
+        assertTrue(fini.await(30, TimeUnit.SECONDS), "délai dépassé sur le thread JavaFX");
+        if (echec.get() != null) {
+            throw new AssertionError(echec.get());
+        }
+    }
+}

@@ -1,0 +1,68 @@
+.root {
+    -fx-font-family: "Segoe UI", "Helvetica", sans-serif;
+    -fx-font-size: 13px;
+    -fx-background-color: #f4f6f8;
+}
+
+.bandeau {
+    -fx-background-color: #1f4e79;
+}
+
+.bandeau .label {
+    -fx-text-fill: white;
+}
+
+.titre-appli {
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+.titre-section {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1f4e79;
+    -fx-padding: 6 0 0 0;
+}
+
+.aide {
+    -fx-text-fill: #555;
+}
+
+.erreur {
+    -fx-text-fill: #b00020;
+}
+
+.succes {
+    -fx-text-fill: #1b7a3a;
+}
+
+.button.principal {
+    -fx-background-color: #2e7d32;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.button.principal:hover {
+    -fx-background-color: #276b2b;
+}
+
+.pastille {
+    -fx-background-color: #e3f2e5;
+    -fx-text-fill: #1b5e20;
+    -fx-padding: 3 8 3 8;
+    -fx-background-radius: 10;
+}
+
+.chiffre {
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1f4e79;
+}
+
+.carte {
+    -fx-background-color: white;
+    -fx-background-radius: 6;
+    -fx-padding: 12;
+    -fx-border-color: #dde3ea;
+    -fx-border-radius: 6;
+}

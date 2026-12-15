@@ -1,0 +1,95 @@
+package com.complexe.reservation.modele.repository.jdbc;
+
+import com.complexe.reservation.modele.Reservation;
+import com.complexe.reservation.modele.StatutReservation;
+import com.complexe.reservation.modele.TypeTerrain;
+import com.complexe.reservation.modele.repository.ReservationRepository;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Optional;
+
+public class ReservationJdbcRepository extends JdbcBase<Reservation> implements ReservationRepository {
+
+    private static final String SELECT = "SELECT r.*, t.type AS type_terrain FROM reservation r "
+            + "JOIN terrain t ON t.id = r.terrain_id ";
+    private static final String TRI = " ORDER BY r.date_reservation, r.heure_debut";
+
+    public ReservationJdbcRepository(ConnexionBD bd) {
+        super(bd);
+    }
+
+    @Override
+    public Reservation sauvegarder(Reservation r) {
+        if (r.getId() == null) {
+            r.setId(inserer("INSERT INTO reservation (client_id, terrain_id, recurrence_id, date_reservation, "
+                    + "heure_debut, duree, nb_joueurs, avec_raquettes, avec_arbitre, etat, prix_total, date_creation) "
+                    + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", ps -> {
+                ps.setInt(1, r.getClientId());
+                ps.setInt(2, r.getTerrainId());
+                entierOuNull(ps, 3, r.getRecurrenceId());
+                ps.setObject(4, r.getDate());
+                ps.setObject(5, r.getHeureDebut());
+                ps.setInt(6, r.getDuree());
+                ps.setInt(7, r.getNbJoueurs());
+                ps.setBoolean(8, r.isAvecRaquettes());
+                ps.setBoolean(9, r.isAvecArbitre());
+                ps.setString(10, r.getStatut().name());
+                ps.setBigDecimal(11, r.getPrixTotal());
+                ps.setObject(12, r.getDateCreation());
+            }));
+        } else {
+            // Les données sont immuables : seul l'état change (pattern State).
+            executer("UPDATE reservation SET etat = ? WHERE id = ?", ps -> {
+                ps.setString(1, r.getStatut().name());
+                ps.setInt(2, r.getId());
+            });
+        }
+        return r;
+    }
+
+    @Override
+    protected Reservation lire(ResultSet rs) throws SQLException {
+        return Reservation.reconstituer(rs.getInt("id"), rs.getInt("client_id"), rs.getInt("terrain_id"),
+                TypeTerrain.valueOf(rs.getString("type_terrain")),
+                rs.getObject("date_reservation", LocalDate.class), rs.getObject("heure_debut", LocalTime.class),
+                rs.getInt("duree"), rs.getInt("nb_joueurs"), rs.getBoolean("avec_raquettes"),
+                rs.getBoolean("avec_arbitre"), StatutReservation.valueOf(rs.getString("etat")),
+                rs.getBigDecimal("prix_total"), rs.getObject("date_creation", LocalDateTime.class),
+                entierOuNull(rs, "recurrence_id"));
+    }
+
+    @Override
+    public Optional<Reservation> trouverParId(int id) {
+        return unique(SELECT + "WHERE r.id = ?", ps -> ps.setInt(1, id));
+    }
+
+    @Override
+    public List<Reservation> trouverTous() {
+        return lister(SELECT + TRI, AUCUN);
+    }
+
+    @Override
+    public List<Reservation> trouverParClient(int clientId) {
+        return lister(SELECT + "WHERE r.client_id = ?" + TRI, ps -> ps.setInt(1, clientId));
+    }
+
+    @Override
+    public List<Reservation> trouverParTerrainEtDate(int terrainId, LocalDate date) {
+        return lister(SELECT + "WHERE r.terrain_id = ? AND r.date_reservation = ?" + TRI, ps -> {
+            ps.setInt(1, terrainId);
+            ps.setObject(2, date);
+        });
+    }
+
+    @Override
+    public List<Reservation> trouverEntre(LocalDate debut, LocalDate fin) {
+        return lister(SELECT + "WHERE r.date_reservation BETWEEN ? AND ?" + TRI, ps -> {
+            ps.setObject(1, debut);
+            ps.setObject(2, fin);
+        });
+    }
+}

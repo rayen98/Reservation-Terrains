@@ -1,0 +1,65 @@
+package com.complexe.reservation.modele.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.complexe.reservation.modele.exception.RegleMetierException;
+import com.complexe.reservation.modele.Profil;
+import com.complexe.reservation.modele.Utilisateur;
+import com.complexe.reservation.support.Contexte;
+import java.time.LocalDate;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+
+/** UC01, UC02, UC11, UC20. */
+class CompteServiceTest {
+
+    private final Contexte ctx = new Contexte();
+    private final CompteService comptes = ctx.app.comptes();
+
+    private static String refus(Executable action) {
+        return assertThrows(RegleMetierException.class, action).getRegle();
+    }
+
+    @Test
+    @DisplayName("UC01 / UC02 : créer un compte puis se connecter ; le mot de passe est haché")
+    void creerEtSeConnecter() {
+        Utilisateur u = comptes.creerCompte("Haddad", "Nour", " Nour@Test.tn ", null, "motdepasse", Profil.ETUDIANT);
+
+        assertEquals("nour@test.tn", u.getEmail());
+        assertNotEquals("motdepasse", u.getMotDePasseHash());
+        assertEquals(u, comptes.seConnecter("NOUR@test.tn", "motdepasse"));
+        assertEquals("UC02", refus(() -> comptes.seConnecter("nour@test.tn", "mauvais")));
+        assertEquals("UC02", refus(() -> comptes.seConnecter("inconnu@test.tn", "motdepasse")));
+    }
+
+    @Test
+    @DisplayName("UC01 : saisies invalides refusées avec un message clair")
+    void saisiesInvalides() {
+        assertEquals("UC01", refus(() -> comptes.creerCompte("", "Nour", "n@test.tn", null, "secret", null)));
+        assertEquals("UC01", refus(() -> comptes.creerCompte("H", "Nour", "pas-un-email", null, "secret", null)));
+        assertEquals("UC01", refus(() -> comptes.creerCompte("H", "Nour", "n@test.tn", null, "123", null)));
+        assertEquals("UC01", refus(() -> comptes.creerCompte("H", "Nour", "sami@test.tn", null, "secret", null)));
+    }
+
+    @Test
+    @DisplayName("UC11 : l'abonnement dure le nombre de mois choisi et se prolonge s'il est actif")
+    void abonnement() {
+        comptes.souscrireAbonnement(ctx.client, 1);
+        assertEquals(LocalDate.of(2026, 4, 2), ctx.client.getDateFinAbonnement());
+        comptes.souscrireAbonnement(ctx.client, 2);
+        assertEquals(LocalDate.of(2026, 6, 2), ctx.client.getDateFinAbonnement());
+        assertEquals("UC11", refus(() -> comptes.souscrireAbonnement(ctx.client, 0)));
+    }
+
+    @Test
+    @DisplayName("UC20 : seul le gérant réactive, et seulement un compte suspendu")
+    void reactivation() {
+        assertEquals("UC02", refus(() -> comptes.reactiverCompte(ctx.client, ctx.etudiant.getId())));
+        assertEquals("UC20", refus(() -> comptes.reactiverCompte(ctx.gerant, ctx.etudiant.getId())));
+        assertTrue(comptes.comptesSuspendus(ctx.gerant).isEmpty());
+    }
+}

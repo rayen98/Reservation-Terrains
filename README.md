@@ -1,0 +1,232 @@
+# Réservation de terrains (Padel / Foot 5)
+
+Mini-projet POO Avancée & Design Patterns : application de réservation pour un complexe sportif
+(padel et foot 5), avec paiement en espèces sur place, liste d'attente, tarifs et statistiques.
+
+## Lancer le projet
+
+Prérequis : JDK 25, Maven 3.9+, XAMPP (MySQL/MariaDB démarré).
+
+```bash
+# 1. Créer la base (supprime et recrée les tables)
+C:\xampp\mysql\bin\mysql.exe -u root < database/schema.sql
+C:\xampp\mysql\bin\mysql.exe -u root < database/donnees.sql
+
+# 2. Compiler et lancer les tests (le test MySQL est ignoré si XAMPP est éteint)
+mvn test
+
+# 3. Lancer l'interface graphique JavaFX (MySQL de XAMPP démarré)
+mvn javafx:run
+
+# (option) Démonstration console du cœur métier, en mémoire, sans base
+mvn compile exec:java
+```
+
+Dans VS Code, on peut aussi lancer directement la classe `com.complexe.reservation.Lanceur`.
+
+**Compte gérant** créé automatiquement au premier démarrage : `gerant@complexe.tn` / `gerant123`
+(à changer avant toute utilisation réelle). Les clients créent leur compte depuis l'écran d'accueil.
+
+## Interface (JavaFX)
+
+| Écran | Cas d'utilisation |
+|---|---|
+| Accueil (visiteur) | UC03 disponibilités et tarifs ; boutons UC01 Créer un compte, UC02 Se connecter |
+| Client > Réserver | UC04, UC05 (récapitulatif du prix), UC06 options, UC07 liste d'attente si complet, UC18 chaque semaine |
+| Client > Mes réservations | UC10, UC09 annuler (conditions affichées), suivi des listes d'attente |
+| Client > Mon compte | UC11 abonnement, profil et absences |
+| Client / Gérant > Messages | UC17 journal des messages |
+| Gérant > Planning | UC08 encaisser, UC12 arrivée, UC13 absence, UC09 annuler au comptoir |
+| Gérant > Remboursements | UC09 étape 5 : remboursement remis |
+| Gérant > Terrains et tarifs | UC14 terrains, UC15 prix de l'heure et des options |
+| Gérant > Tarifs saisonniers | UC19 |
+| Gérant > Comptes suspendus | UC20 |
+| Gérant > Statistiques | UC16 |
+
+Toutes les actions passent par `Dialogues.executer` : une règle non respectée affiche son message
+(ENF06) et une saisie invalide est redemandée sans fermer l'application (ENF07). Les heures et durées se
+choisissent dans des listes, ce qui empêche les valeurs impossibles. Chaque minute, l'interface appelle
+`traiterExpirations()` pour faire avancer les listes d'attente (RG10).
+
+Configuration :
+- **Base** : `src/main/resources/db.properties` (root sans mot de passe par défaut). Pour d'autres valeurs,
+  créer `db.local.properties` à la racine (non versionné).
+- **E-mails** : copier `email.properties.exemple` en `email.properties` (non versionné). Sans ce fichier,
+  les e-mails sont seulement écrits dans les logs.
+
+## Architecture (MVC)
+
+```
+com.complexe.reservation
+├── Lanceur, AppliFX       démarrage : crée le modèle, la fenêtre principale et son contrôleur
+├── Main                   démonstration console (mvn compile exec:java)
+├── modele/                MODÈLE : données et règles métier, sans aucun code d'interface
+│   ├── Reservation, Terrain, Utilisateur…   entités
+│   ├── etat/              pattern State : un état par classe
+│   ├── tarif/             pattern Strategy (PolitiqueTarifaire) + CalculateurPrix
+│   │   └── option/        pattern Decorator (Prestation, OptionRaquettes, OptionArbitre)
+│   ├── evenement/         pattern Observer : PublicateurEvenements, ObservateurReservation
+│   ├── observateur/       abonnés : journal, e-mail, liste d'attente, statistiques
+│   ├── service/           cas d'utilisation (CompteService, ReservationService…)
+│   ├── repository/        interfaces DAO (le métier ne dépend que d'elles)
+│   │   ├── jdbc/          implémentation MySQL
+│   │   └── memoire/       implémentation en mémoire (tests, démo)
+│   ├── email/             envoi SMTP (Jakarta Mail)
+│   ├── exception/, util/  erreur métier, mise en forme des dates et montants
+│   └── Application        assemblage du modèle : choix MySQL / mémoire, abonnement des observateurs
+├── vue/                   VUE : écrans JavaFX ; ils affichent ce qu'on leur donne, sans appeler le modèle
+│   ├── FenetrePrincipale, FenetresCompte, VueVisiteur, VueClient, VueGerant
+│   └── Onglet…            un onglet par groupe de cas d'utilisation
+└── controleur/            CONTRÔLEUR : un par écran ; reçoit les clics, appelle le modèle, met à jour la vue
+    ├── ControleurPrincipal    navigation : visiteur, connexion, espace client ou gérant
+    └── Controleur…            ControleurReserver, ControleurPlanning, ControleurTerrains…
+```
+
+Chaque écran suit le même schéma : la vue (`vue/OngletPlanning`) crée les champs et les boutons ;
+son contrôleur (`controleur/ControleurPlanning`) relie les boutons à ses actions, appelle le modèle
+(`app.reservations().encaisser(...)`) puis donne les nouvelles données à la vue (`vue.afficher(...)`).
+
+L'heure courante est injectée partout via `java.time.Clock` (ENF08) : les tests font avancer le temps
+(`HorlogeReglable`) pour vérifier les délais de 15 min, 30 min et 14 jours.
+
+## Diagramme de classes
+
+```mermaid
+classDiagram
+    class Utilisateur {
+        id, nom, prenom, email, role, profil
+        dateFinAbonnement, nbAbsences, suspendu
+        politiqueTarifaire(date) PolitiqueTarifaire
+        souscrireAbonnement(dateFin)
+        enregistrerAbsence() boolean
+        reactiver()
+    }
+    class Terrain {
+        id, nom, type, heureOuverture, heureFermeture
+        prixBase, prixOption, actif
+        estOuvert(debut, duree) boolean
+        calculerPrixBase(duree) BigDecimal
+    }
+    class Reservation {
+        id, clientId, terrainId, date, heureDebut, duree
+        nbJoueurs, avecRaquettes, avecArbitre, prixTotal
+        payer() annuler() enregistrerArrivee() declarerAbsence()
+    }
+    class Builder {
+        client() terrain() creneau() joueurs()
+        avecRaquettes() avecArbitre() prix()
+        build() Reservation
+    }
+    class EtatReservation {
+        <<interface>>
+        payer() annuler() enregistrerArrivee() declarerAbsence()
+    }
+    class PolitiqueTarifaire {
+        <<interface>>
+        appliquer(prix, heurePleine) BigDecimal
+    }
+    class Prestation {
+        <<interface>>
+        prix() BigDecimal
+        description() String
+    }
+    class OptionDecorator {
+        <<abstract>>
+    }
+    class ObservateurReservation {
+        <<interface>>
+        surEvenement(evenement)
+    }
+    class Recurrence {
+        jourSemaine, heureDebut, duree, dateDebut, dateFin
+        dates() List~LocalDate~
+    }
+    class Paiement {
+        montant, datePaiement, type, remis
+    }
+    class InscriptionAttente {
+        typeTerrain, dateCreneau, heureDebut, duree, statut
+    }
+    class TarifSaisonnier {
+        dateDebut, dateFin, pourcentage
+        estActif(date) appliquer(prix)
+    }
+
+    Reservation *-- Builder
+    Reservation --> EtatReservation : état courant
+    EtatReservation <|.. EtatEnAttentePaiement
+    EtatReservation <|.. EtatPayee
+    EtatReservation <|.. EtatTerminee
+    EtatReservation <|.. EtatAnnulee
+    EtatReservation <|.. EtatNoShow
+    PolitiqueTarifaire <|.. TarifNormal
+    PolitiqueTarifaire <|.. TarifEtudiant
+    PolitiqueTarifaire <|.. TarifAbonne
+    Utilisateur ..> PolitiqueTarifaire : porte
+    Prestation <|.. PrestationTerrain
+    Prestation <|.. OptionDecorator
+    OptionDecorator <|-- OptionRaquettes
+    OptionDecorator <|-- OptionArbitre
+    OptionDecorator o-- Prestation : enveloppe
+    PublicateurEvenements o-- ObservateurReservation
+    ObservateurReservation <|.. JournalObservateur
+    ObservateurReservation <|.. EmailObservateur
+    ObservateurReservation <|.. ListeAttenteObservateur
+    ObservateurReservation <|.. StatistiquesObservateur
+    Utilisateur "1" -- "0..*" Reservation
+    Terrain "1" -- "0..*" Reservation
+    Recurrence "0..1" -- "0..*" Reservation
+    Reservation "1" -- "0..*" Paiement
+    Utilisateur "1" -- "0..*" InscriptionAttente
+    Reservation ..> TarifSaisonnier : utilise
+```
+
+## Patterns
+
+| Pattern | Où | Problème réglé |
+|---|---|---|
+| Builder | `Reservation.Builder` | Les 3 champs obligatoires et 3 optionnels ne passent pas par des constructeurs télescopiques ; `build()` vérifie RG01, RG02, RG04, RG05, RG06 : aucune réservation invalide n'existe. |
+| Strategy | `modele.tarif.PolitiqueTarifaire`, `TarifNormal/Etudiant/Abonne` | La remise par profil n'est pas codée en if/else ; une nouvelle offre = une nouvelle classe. |
+| Decorator | `modele.tarif.option.*` | Les options se cumulent librement sans une sous-classe par combinaison. |
+| State | `modele.etat.*` | Les règles des 5 états × 4 actions sont regroupées par état ; une action interdite est refusée avec l'état actuel. |
+| Observer | `modele.evenement.*`, `modele.observateur.*` | Le service publie un événement ; journal, e-mail, liste d'attente et statistiques réagissent sans que le service les connaisse. |
+
+## Choix d'interprétation des règles
+
+- **Ordre du calcul du prix** (RG11, RG14) : prix horaire × durée, puis +25 % en heures pleines, puis tarif
+  saisonnier, puis remise du profil, puis options. Les remises ne s'appliquent pas aux options.
+- **Heures pleines** : un créneau est en heures pleines s'il commence à 18 h ou après en semaine, ou le week-end.
+- **Prix des options** : un prix par terrain (`prix_option`), raquettes au padel et arbitre au foot 5, fixe par réservation.
+- **Abonnement expiré** : le client repasse au tarif normal.
+- **Liste d'attente** : une inscription porte sur un type de terrain et un créneau exact (date, heure, durée).
+  `ListeAttenteService.traiterExpirations()` doit être appelé régulièrement (par exemple chaque minute par l'interface).
+- **Remboursement** : enregistré « à remettre » (`paiement.remis = false`), puis marqué remis par le gérant
+  (colonne `remis` ajoutée au diagramme du cahier des charges).
+- **Journal des messages** : table `notification` ajoutée ; `utilisateur_id` nul = message pour les gérants.
+- **Récurrence** : le jour de la semaine est celui de la première date ; la 1re occurrence respecte la limite des 14 jours.
+
+## Entorses SOLID documentées (ENF04)
+
+- `Utilisateur.politiqueTarifaire()` choisit la stratégie avec un `switch` sur le profil : ajouter un profil
+  demande de modifier ce `switch` (une ligne). C'est le seul point de choix, le calcul lui-même reste fermé à la modification.
+- `EtatReservation.depuis(statut)` fait de même pour recréer l'état lu en base.
+
+## Tests (ENF02)
+
+`mvn test` : au moins un test par règle de gestion (RG01 à RG14) et un par pattern.
+
+| Classe de test | Couvre |
+|---|---|
+| `ReservationBuilderTest` | Builder, RG01, RG02, RG04, RG05, RG06 |
+| `EtatReservationTest` | State, RG07, RG08, RG09 |
+| `CalculPrixTest` | Strategy, Decorator, RG11, RG12, RG14 |
+| `ReservationServiceTest` | RG03, RG07, RG08, RG09, RG13 |
+| `ListeAttenteServiceTest` | RG10, UC07 |
+| `ObserverTest` | Observer, UC17 |
+| `CompteServiceTest` | UC01, UC02, UC11, UC20 |
+| `MysqlIntegrationTest` | repositories JDBC sur la vraie base (ignoré si MySQL est éteint) |
+| `InterfaceTest` | construit tous les écrans JavaFX et réserve en appuyant sur les boutons |
+
+## Reste à faire
+
+- Rapport final (diagrammes, fiches patterns, bilan).

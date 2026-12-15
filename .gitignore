@@ -1,0 +1,20 @@
+# Build Maven
+target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+bin/
+
+# Configuration locale (mots de passe) : ne jamais committer
+email.properties
+db.local.properties
+
+# Système
+.DS_Store
+Thumbs.db
+*.log
