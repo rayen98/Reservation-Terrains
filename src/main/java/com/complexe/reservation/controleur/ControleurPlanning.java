@@ -16,7 +16,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Planning du jour au comptoir : UC08 Encaisser, UC12 Arrivée, UC13 Absence, UC09 Annuler (à la demande du client).
+ * Planning du jour au comptoir : UC08 Encaisser, UC13 Absence, UC09 Annuler (à la demande du client).
+ * L'arrivée n'est plus saisie : une réservation payée passe seule à « terminée » au début du match.
  */
 public final class ControleurPlanning extends ControleurOnglet {
 
@@ -38,7 +39,6 @@ public final class ControleurPlanning extends ControleurOnglet {
         lier(vue.boutonSuivant(), () -> decaler(1));
         lier(vue.boutonActualiser(), this::rafraichir);
         lier(vue.boutonEncaisser(), this::encaisser);
-        lier(vue.boutonArrivee(), this::arrivee);
         lier(vue.boutonAbsence(), this::absence);
         lier(vue.boutonAnnuler(), this::annuler);
     }
@@ -78,13 +78,6 @@ public final class ControleurPlanning extends ControleurOnglet {
                 Dialogues.info("Paiement enregistré. Le client reçoit une confirmation.");
                 rafraichir();
             }
-        });
-    }
-
-    private void arrivee() {
-        selection().ifPresent(r -> {
-            app.reservations().enregistrerArrivee(utilisateur, r.getId());
-            rafraichir();
         });
     }
 

@@ -147,6 +147,41 @@ class InterfaceTest {
     }
 
     @Test
+    @DisplayName("RG15 : « Modifier » demande une sélection et refuse une réservation payée sans ouvrir la fenêtre")
+    void modifierReservationPayeeRefusee() throws Exception {
+        int terrainId = app.terrains().lister().getFirst().getId();
+        int id = app.reservations().reserver(client, new DemandeReservation(terrainId, LocalDate.now().plusDays(1),
+                LocalTime.of(18, 0), 60, 4, false, false)).getId();
+        app.reservations().encaisser(gerant, id);
+
+        surFx(() -> {
+            TabPane onglets = (TabPane) new ControleurClient(app, client).vue();
+            Tab mesReservations = onglets.getTabs().stream().filter(t -> t.getText().equals("Mes réservations"))
+                    .findFirst().orElseThrow();
+            onglets.getSelectionModel().select(mesReservations);
+            bouton(mesReservations, "Modifier la réservation sélectionnée").fire();
+            noeud(mesReservations, TableView.class).getSelectionModel().select(0);
+            bouton(mesReservations, "Modifier la réservation sélectionnée").fire();
+        });
+
+        assertTrue(infos.getFirst().startsWith("Sélectionnez d'abord"), infos.toString());
+        assertEquals(1, erreurs.size(), erreurs.toString());
+        assertTrue(erreurs.getFirst().startsWith("Une réservation payée ne peut plus être modifiée"), erreurs.toString());
+    }
+
+    @Test
+    @DisplayName("UC12 automatisé : le planning n'a plus de bouton « Enregistrer l'arrivée »")
+    void planningSansBoutonArrivee() throws Exception {
+        surFx(() -> {
+            Tab planning = ((TabPane) new ControleurGerant(app, gerant).vue()).getTabs().getFirst();
+            bouton(planning, "Encaisser (espèces)");
+            assertTrue(noeuds(planning.getContent())
+                    .noneMatch(n -> n instanceof Button b && b.getText().contains("arrivée")));
+        });
+        assertEquals(List.of(), erreurs);
+    }
+
+    @Test
     @DisplayName("ENF07 : une saisie invalide est refusée avec un message, sans planter")
     void saisieInvalide() throws Exception {
         surFx(() -> {

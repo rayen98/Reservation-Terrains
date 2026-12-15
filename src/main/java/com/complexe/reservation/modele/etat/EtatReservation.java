@@ -27,8 +27,14 @@ public interface EtatReservation {
         throw refus("annulation");
     }
 
-    default EtatReservation enregistrerArrivee(Reservation reservation, LocalDateTime maintenant) {
-        throw refus("arrivée");
+    /** UC12 automatisé : fin de la réservation au début du match (plus d'enregistrement manuel de l'arrivée). */
+    default EtatReservation terminer(Reservation reservation, LocalDateTime maintenant) {
+        throw refus("fin du match");
+    }
+
+    /** RG15 : vérifie que le client peut encore modifier la réservation. */
+    default void verifierModification(Reservation reservation, LocalDateTime maintenant) {
+        throw refus("modification");
     }
 
     default EtatReservation declarerAbsence(Reservation reservation, LocalDateTime maintenant) {

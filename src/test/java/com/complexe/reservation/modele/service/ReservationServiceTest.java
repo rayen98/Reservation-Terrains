@@ -26,7 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
-/** UC04, UC08, UC09, UC12, UC13, UC18 : règles RG03, RG07, RG08, RG09, RG13. */
+/** UC04, UC08, UC09, UC12, UC13, UC18 : règles RG03, RG07, RG08, RG09, RG13, RG15. */
 class ReservationServiceTest {
 
     private final Contexte ctx = new Contexte();
@@ -79,15 +79,84 @@ class ReservationServiceTest {
     void rg07Encaissement() {
         Reservation r = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(10, 0), 60);
         assertEquals("UC02", refus(() -> service.encaisser(ctx.client, r.getId())));
-        assertEquals("RG07", refus(() -> service.enregistrerArrivee(ctx.gerant, r.getId())));
 
         Paiement p = service.encaisser(ctx.gerant, r.getId());
         assertEquals(TypePaiement.PAIEMENT, p.getType());
         assertMontant("40.00", p.getMontant());
         assertEquals(StatutReservation.PAYEE, service.trouver(r.getId()).getStatut());
+    }
 
-        service.enregistrerArrivee(ctx.gerant, r.getId());
-        assertEquals(StatutReservation.TERMINEE, service.trouver(r.getId()).getStatut());
+    @Test
+    @DisplayName("UC12 : une réservation payée passe seule à « terminée » au début du match, pas une non payée")
+    void finAutomatiqueDuMatch() {
+        Reservation payee = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(10, 0), 60);
+        Reservation nonPayee = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(12, 0), 60);
+        Reservation plusTard = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(14, 0), 60);
+        service.encaisser(ctx.gerant, payee.getId());
+        service.encaisser(ctx.gerant, plusTard.getId());
+
+        ctx.horloge.regler(DEMAIN.atTime(9, 59));
+        assertTrue(service.terminerMatchsCommences().isEmpty());
+
+        ctx.horloge.regler(DEMAIN.atTime(12, 30));
+        assertEquals(List.of(payee.getId()),
+                service.terminerMatchsCommences().stream().map(Reservation::getId).toList());
+        assertEquals(StatutReservation.TERMINEE, service.trouver(payee.getId()).getStatut());
+        assertEquals(StatutReservation.PAYEE, service.trouver(plusTard.getId()).getStatut());
+        assertEquals(StatutReservation.EN_ATTENTE_PAIEMENT, service.trouver(nonPayee.getId()).getStatut());
+        assertTrue(service.terminerMatchsCommences().isEmpty(), "déjà terminée : rien à refaire");
+
+        // non payée et client absent : le gérant déclare l'absence ; une réservation terminée ne peut pas l'être
+        assertDoesNotThrow(() -> service.declarerAbsence(ctx.gerant, nonPayee.getId()));
+        assertEquals("ETAT", refus(() -> service.declarerAbsence(ctx.gerant, payee.getId())));
+    }
+
+    @Test
+    @DisplayName("RG15 : le client modifie sa réservation non payée ; même numéro, prix recalculé, ancien créneau libéré")
+    void rg15Modification() {
+        Reservation r = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(10, 0), 60);
+        DemandeReservation nouvelle = new DemandeReservation(ctx.padel.getId(), DEMAIN, LocalTime.of(10, 30), 90, 2,
+                true, false);
+
+        // 10 h 30 chevauche l'ancien créneau 10 h - 11 h : la réservation ne se gêne pas elle-même (RG03)
+        Reservation m = service.modifier(ctx.client, r.getId(), nouvelle);
+
+        assertEquals(r.getId(), m.getId());
+        assertEquals(LocalTime.of(10, 30), m.getHeureDebut());
+        assertEquals(90, m.getDuree());
+        assertEquals(2, m.getNbJoueurs());
+        assertTrue(m.isAvecRaquettes());
+        assertEquals(StatutReservation.EN_ATTENTE_PAIEMENT, m.getStatut());
+        assertEquals(0, service.devis(ctx.client, nouvelle).prix().compareTo(m.getPrixTotal()));
+        assertTrue(m.getPrixTotal().compareTo(r.getPrixTotal()) > 0, "90 min + raquettes coûtent plus cher");
+        assertEquals(List.of(m), service.reservationsDuClient(ctx.client));
+        assertTrue(ctx.emails.pour("sami@test.tn").getLast().corps().contains("modifiée"));
+
+        // l'ancien créneau est libéré : 9 h - 10 h 30 chevauchait 10 h - 11 h, plus 10 h 30 - 12 h
+        assertDoesNotThrow(() -> ctx.reserverPadel(ctx.etudiant, DEMAIN, LocalTime.of(9, 0), 90));
+    }
+
+    @Test
+    @DisplayName("RG15 : modification refusée si payée, commencée, d'un autre client, d'un autre sport ou créneau pris")
+    void rg15ModificationRefusee() {
+        Reservation r = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(10, 0), 60);
+        Reservation autre = ctx.reserverPadel(ctx.etudiant, DEMAIN, LocalTime.of(14, 0), 60);
+        DemandeReservation a16h = ctx.padel(DEMAIN, LocalTime.of(16, 0), 60);
+
+        assertEquals("RG15", refus(() -> service.modifier(ctx.etudiant, r.getId(), a16h)));
+        assertEquals("RG03", refus(() -> service.modifier(ctx.client, r.getId(),
+                ctx.padel(DEMAIN, LocalTime.of(14, 30), 60))));
+        assertEquals("RG15", refus(() -> service.modifier(ctx.client, r.getId(),
+                new DemandeReservation(ctx.foot.getId(), DEMAIN, LocalTime.of(16, 0), 60, 4, false, false))));
+        assertEquals("RG06", refus(() -> service.modifier(ctx.client, r.getId(),
+                ctx.padel(DEMAIN.plusDays(20), LocalTime.of(10, 0), 60))));
+        assertEquals(LocalTime.of(10, 0), service.trouver(r.getId()).getHeureDebut(), "refus : rien n'a changé");
+
+        service.encaisser(ctx.gerant, autre.getId());
+        assertEquals("RG15", refus(() -> service.modifier(ctx.etudiant, autre.getId(), a16h)));
+
+        ctx.horloge.regler(DEMAIN.atTime(10, 0));
+        assertEquals("RG15", refus(() -> service.modifier(ctx.client, r.getId(), a16h)));
     }
 
     @Test

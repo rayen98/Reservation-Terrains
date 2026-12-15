@@ -9,11 +9,12 @@ import java.util.function.ToIntFunction;
 import javafx.scene.control.Button;
 import javafx.scene.control.TableView;
 
-/** Vue UC10 Consulter ses réservations, UC09 Annuler, et suivi des listes d'attente (UC07). */
+/** Vue UC10 Consulter ses réservations, RG15 Modifier, UC09 Annuler, et suivi des listes d'attente (UC07). */
 public final class OngletMesReservations extends Onglet {
 
     private final TableView<Reservation> reservations = Composants.table("Aucune réservation");
     private final TableView<InscriptionAttente> attentes = Composants.table("Aucune inscription en liste d'attente");
+    private final Button modifier = Composants.bouton("Modifier la réservation sélectionnée");
     private final Button annuler = Composants.bouton("Annuler la réservation sélectionnée");
     private final Button actualiser = Composants.bouton("Actualiser");
     private Map<Integer, String> terrains = Map.of();
@@ -42,9 +43,16 @@ public final class OngletMesReservations extends Onglet {
         setContent(Composants.page(
                 Composants.titre("Mes réservations"),
                 reservations,
-                Composants.ligne(annuler, actualiser),
+                Composants.ligne(modifier, annuler, actualiser),
+                Composants.aide("Une réservation non payée peut être modifiée (date, heure, durée, terrain, joueurs, "
+                        + "option ; le prix est recalculé) ou annulée jusqu'au début du match. Une fois payée, "
+                        + "elle ne se modifie plus mais peut être annulée avec remboursement à 100 %."),
                 Composants.titre("Mes listes d'attente"),
                 attentes));
+    }
+
+    public Button boutonModifier() {
+        return modifier;
     }
 
     public Button boutonAnnuler() {

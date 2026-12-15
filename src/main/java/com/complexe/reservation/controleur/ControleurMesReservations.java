@@ -3,12 +3,18 @@ package com.complexe.reservation.controleur;
 import com.complexe.reservation.modele.Application;
 import com.complexe.reservation.modele.Reservation;
 import com.complexe.reservation.modele.StatutReservation;
+import com.complexe.reservation.modele.Terrain;
+import com.complexe.reservation.modele.TypeTerrain;
 import com.complexe.reservation.modele.Utilisateur;
+import com.complexe.reservation.modele.service.DemandeReservation;
+import com.complexe.reservation.modele.tarif.option.Prestation;
 import com.complexe.reservation.modele.util.Format;
 import com.complexe.reservation.vue.Dialogues;
+import com.complexe.reservation.vue.FenetreModification;
 import com.complexe.reservation.vue.OngletMesReservations;
+import java.util.List;
 
-/** UC10 Consulter ses réservations, UC09 Annuler, et suivi des listes d'attente (UC07). */
+/** UC10 Consulter ses réservations, RG15 Modifier, UC09 Annuler, et suivi des listes d'attente (UC07). */
 public final class ControleurMesReservations extends ControleurOnglet {
 
     private final OngletMesReservations vue;
@@ -16,8 +22,44 @@ public final class ControleurMesReservations extends ControleurOnglet {
     public ControleurMesReservations(OngletMesReservations vue, Application app, Utilisateur client) {
         super(vue, app, client);
         this.vue = vue;
+        lier(vue.boutonModifier(), this::modifier);
         lier(vue.boutonAnnuler(), this::annuler);
         lier(vue.boutonActualiser(), this::rafraichir);
+    }
+
+    /**
+     * RG15 : la fenêtre ne s'ouvre que si la réservation est modifiable (non payée, match pas commencé).
+     * Le nouveau prix est affiché à chaque changement, avant l'enregistrement.
+     */
+    private void modifier() {
+        Reservation selection = vue.selection();
+        if (selection == null) {
+            Dialogues.info("Sélectionnez d'abord une réservation dans la liste.");
+            return;
+        }
+        Reservation r = app.reservations().verifierModifiable(utilisateur, selection.getId());
+        List<Terrain> terrains = app.terrains().listerActifs(r.getTypeTerrain());
+        FenetreModification.ouvrir(r, terrains,
+                choix -> {
+                    Prestation prestation = app.reservations().devis(utilisateur, demande(choix));
+                    return prestation.description() + "\nNouveau total à payer sur place : "
+                            + Format.montant(prestation.prix());
+                },
+                choix -> app.reservations().modifier(utilisateur, r.getId(), demande(choix)))
+                .ifPresent(m -> {
+                    Dialogues.info("Réservation n°" + m.getId() + " modifiée : " + Format.date(m.getDate()) + " à "
+                            + Format.heure(m.getHeureDebut()) + ", " + m.getDuree() + " min, "
+                            + Format.montant(m.getPrixTotal()) + ".\n\nLe paiement se fait sur place, en espèces, "
+                            + "auprès du gérant, avant le début du match.");
+                    rafraichir();
+                });
+    }
+
+    private static DemandeReservation demande(FenetreModification.Choix choix) {
+        TypeTerrain type = choix.terrain().getType();
+        return new DemandeReservation(choix.terrain().getId(), choix.date(), choix.heure(), choix.duree(),
+                choix.joueurs(), choix.option() && type == TypeTerrain.PADEL,
+                choix.option() && type == TypeTerrain.FOOT5);
     }
 
     @Override

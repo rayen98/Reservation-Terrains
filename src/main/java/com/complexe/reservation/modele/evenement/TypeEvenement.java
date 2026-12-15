@@ -5,7 +5,8 @@ public enum TypeEvenement {
     RECURRENCE_CREEE("Réservation récurrente"),
     PAIEMENT_ENCAISSE("Paiement reçu"),
     RESERVATION_ANNULEE("Réservation annulée"),
-    ARRIVEE_ENREGISTREE("Arrivée enregistrée"),
+    RESERVATION_MODIFIEE("Réservation modifiée"),
+    RESERVATION_TERMINEE("Réservation terminée"),
     ABSENCE_DECLAREE("Absence enregistrée"),
     PLACE_LIBEREE("Une place s'est libérée");
 

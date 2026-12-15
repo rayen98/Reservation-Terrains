@@ -13,7 +13,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableView;
 
 /**
- * Vue du planning du jour au comptoir : UC08 Encaisser, UC12 Arrivée, UC13 Absence, UC09 Annuler.
+ * Vue du planning du jour au comptoir : UC08 Encaisser, UC13 Absence, UC09 Annuler. Une réservation payée
+ * passe seule à « terminée » au début du match (UC12 automatisé).
  */
 public final class OngletPlanning extends Onglet {
 
@@ -24,7 +25,6 @@ public final class OngletPlanning extends Onglet {
     private final Button suivant = Composants.bouton("▶");
     private final Button actualiser = Composants.bouton("Actualiser");
     private final Button encaisser = Composants.boutonPrincipal("Encaisser (espèces)");
-    private final Button arrivee = Composants.bouton("Enregistrer l'arrivée");
     private final Button absence = Composants.bouton("Déclarer l'absence");
     private final Button annuler = Composants.bouton("Annuler");
     private Map<Integer, String> terrains = Map.of();
@@ -48,10 +48,11 @@ public final class OngletPlanning extends Onglet {
                 Composants.ligne(new Label("Jour"), jour, precedent, aujourdhui, suivant,
                         Composants.espace(), actualiser),
                 table,
-                Composants.ligne(encaisser, arrivee, absence, annuler),
-                Composants.aide("Le paiement est encaissé en espèces avant le début du match. L'arrivée n'est "
-                        + "enregistrée que pour une réservation payée. L'absence se déclare 15 minutes après le début ; "
-                        + "3 absences suspendent le compte du client.")));
+                Composants.ligne(encaisser, absence, annuler),
+                Composants.aide("Le paiement est encaissé en espèces avant le début du match. Une réservation payée "
+                        + "passe automatiquement à « terminée » à l'heure du début du match. L'absence se déclare pour "
+                        + "une réservation non payée, 15 minutes après le début ; 3 absences suspendent le compte "
+                        + "du client.")));
     }
 
     public DatePicker champJour() {
@@ -76,10 +77,6 @@ public final class OngletPlanning extends Onglet {
 
     public Button boutonEncaisser() {
         return encaisser;
-    }
-
-    public Button boutonArrivee() {
-        return arrivee;
     }
 
     public Button boutonAbsence() {

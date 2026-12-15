@@ -32,11 +32,18 @@ public final class EtatEnAttentePaiement implements EtatReservation {
         return new EtatAnnulee();
     }
 
-    /** RG07 : l'arrivée n'est enregistrée que pour une réservation payée. */
+    /** RG07 : seule une réservation payée se termine au début du match ; sinon, le gérant déclare l'absence. */
     @Override
-    public EtatReservation enregistrerArrivee(Reservation reservation, LocalDateTime maintenant) {
+    public EtatReservation terminer(Reservation reservation, LocalDateTime maintenant) {
         throw new RegleMetierException("RG07",
-                "L'arrivée n'est enregistrée que pour une réservation payée : encaissez d'abord le paiement");
+                "Une réservation non payée ne peut pas être terminée : encaissez d'abord le paiement");
+    }
+
+    /** RG15 : modification possible tant que la réservation n'est pas payée et que le match n'a pas commencé. */
+    @Override
+    public void verifierModification(Reservation reservation, LocalDateTime maintenant) {
+        Delais.avantDebut(reservation, maintenant, "RG15",
+                "Le match a commencé : la réservation ne peut plus être modifiée");
     }
 
     /** RG09 : absence déclarable 15 minutes après le début (UC08-A2). */

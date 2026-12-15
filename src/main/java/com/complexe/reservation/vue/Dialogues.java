@@ -2,9 +2,19 @@ package com.complexe.reservation.vue;
 
 import com.complexe.reservation.modele.exception.RegleMetierException;
 import com.complexe.reservation.modele.repository.AccesDonneesException;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import javafx.event.ActionEvent;
+import javafx.scene.Node;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.Label;
+import javafx.scene.layout.VBox;
 
 /**
  * Boîtes de dialogue et exécution protégée des actions (ENF06, ENF07) :
@@ -56,6 +66,40 @@ public final class Dialogues {
 
     public static boolean confirmer(String question) {
         return confirmation.test(question);
+    }
+
+    /**
+     * Fenêtre modale de saisie (connexion, création de compte, modification d'une réservation) : l'action
+     * s'exécute au clic sur OK ; tant qu'elle échoue, la fenêtre reste ouverte avec le motif (ENF07).
+     */
+    static <T> Optional<T> fenetre(String titre, String libelleOk, Node contenu, Supplier<T> action) {
+        Dialog<T> dialogue = new Dialog<>();
+        dialogue.setTitle(titre);
+        ButtonType ok = new ButtonType(libelleOk, ButtonBar.ButtonData.OK_DONE);
+        dialogue.getDialogPane().getButtonTypes().addAll(ok, ButtonType.CANCEL);
+
+        Label erreur = new Label();
+        erreur.getStyleClass().add("erreur");
+        erreur.setWrapText(true);
+        erreur.setMaxWidth(380);
+        VBox corps = new VBox(12, contenu, erreur);
+        dialogue.getDialogPane().setContent(corps);
+
+        AtomicReference<T> resultat = new AtomicReference<>();
+        Button boutonOk = (Button) dialogue.getDialogPane().lookupButton(ok);
+        boutonOk.addEventFilter(ActionEvent.ACTION, e -> {
+            try {
+                resultat.set(action.get());
+            } catch (RegleMetierException ex) {
+                erreur.setText(ex.getMessage());
+                e.consume();
+            } catch (RuntimeException ex) {
+                erreur.setText("Erreur : " + ex.getMessage());
+                e.consume();
+            }
+        });
+        dialogue.setResultConverter(bouton -> bouton == ok ? resultat.get() : null);
+        return dialogue.showAndWait();
     }
 
     private static void alerteErreur(String message) {

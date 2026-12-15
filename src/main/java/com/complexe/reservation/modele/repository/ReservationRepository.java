@@ -1,13 +1,20 @@
 package com.complexe.reservation.modele.repository;
 
 import com.complexe.reservation.modele.Reservation;
+import com.complexe.reservation.modele.StatutReservation;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Les données d'une réservation sont immuables : une mise à jour ne change que son état. */
+/**
+ * Une réservation déjà enregistrée est mise à jour en entier : son état (pattern State) ou, après une
+ * modification par le client (RG15), son créneau, son terrain, ses joueurs, ses options et son prix.
+ */
 public interface ReservationRepository extends Repository<Reservation> {
 
     List<Reservation> trouverParClient(int clientId);
+
+    /** Réservations dans un état donné (ex. les réservations payées à terminer au début du match). */
+    List<Reservation> trouverParStatut(StatutReservation statut);
 
     List<Reservation> trouverParTerrainEtDate(int terrainId, LocalDate date);
 

@@ -2,23 +2,16 @@ package com.complexe.reservation.vue;
 
 import com.complexe.reservation.modele.Profil;
 import com.complexe.reservation.modele.Utilisateur;
-import com.complexe.reservation.modele.exception.RegleMetierException;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import javafx.event.ActionEvent;
-import javafx.scene.control.Button;
-import javafx.scene.control.ButtonBar;
-import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
-import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
-import javafx.scene.layout.VBox;
 
 /**
  * Vues UC02 S'authentifier et UC01 Créer un compte. L'action à exécuter au clic sur OK est fournie
@@ -72,35 +65,8 @@ public final class FenetresCompte {
                         motDePasse.getText(), confirmation.getText(), profil.getValue())));
     }
 
-    /** Fenêtre modale qui exécute l'action au clic sur OK et reste ouverte tant qu'elle échoue (ENF07). */
     private static Optional<Utilisateur> fenetre(String titre, String libelleOk, GridPane contenu,
                                                  Supplier<Utilisateur> action) {
-        Dialog<Utilisateur> dialogue = new Dialog<>();
-        dialogue.setTitle(titre);
-        ButtonType ok = new ButtonType(libelleOk, ButtonBar.ButtonData.OK_DONE);
-        dialogue.getDialogPane().getButtonTypes().addAll(ok, ButtonType.CANCEL);
-
-        Label erreur = new Label();
-        erreur.getStyleClass().add("erreur");
-        erreur.setWrapText(true);
-        erreur.setMaxWidth(380);
-        VBox corps = new VBox(12, contenu, erreur);
-        dialogue.getDialogPane().setContent(corps);
-
-        Utilisateur[] resultat = new Utilisateur[1];
-        Button boutonOk = (Button) dialogue.getDialogPane().lookupButton(ok);
-        boutonOk.addEventFilter(ActionEvent.ACTION, e -> {
-            try {
-                resultat[0] = action.get();
-            } catch (RegleMetierException ex) {
-                erreur.setText(ex.getMessage());
-                e.consume();
-            } catch (RuntimeException ex) {
-                erreur.setText("Erreur : " + ex.getMessage());
-                e.consume();
-            }
-        });
-        dialogue.setResultConverter(bouton -> bouton == ok ? resultat[0] : null);
-        return dialogue.showAndWait();
+        return Dialogues.fenetre(titre, libelleOk, contenu, action);
     }
 }

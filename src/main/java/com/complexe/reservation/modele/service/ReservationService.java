@@ -27,12 +27,13 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
  * Cycle de vie d'une réservation : UC03 disponibilités, UC04 réserver, UC05 prix, UC08 encaisser,
- * UC09 annuler, UC10 consulter, UC12 arrivée, UC13 absence, UC18 récurrence.
+ * UC09 annuler, UC10 consulter, UC12 fin automatique du match, UC13 absence, UC18 récurrence, RG15 modifier.
  */
 public class ReservationService {
 
@@ -114,6 +115,39 @@ public class ReservationService {
         reservations.sauvegarder(reservation);
         publier(TypeEvenement.RESERVATION_CREEE, reservation, client, null);
         return reservation;
+    }
+
+    // ------------------------------------------------------------------ RG15 Modifier
+
+    /**
+     * RG15 : le client peut modifier sa réservation tant qu'elle n'est pas payée et que le match n'a pas
+     * commencé (règle portée par l'état, pattern State). Utilisé avant d'ouvrir la fenêtre de modification.
+     */
+    public Reservation verifierModifiable(Utilisateur connecte, int reservationId) {
+        Autorisation.exigerConnecte(connecte);
+        Reservation reservation = trouver(reservationId);
+        if (reservation.getClientId() != connecte.getId()) {
+            throw new RegleMetierException("RG15", "Vous ne pouvez modifier que vos propres réservations");
+        }
+        reservation.verifierModification(maintenant());
+        return reservation;
+    }
+
+    /**
+     * RG15 : date, heure, durée, terrain (du même type), joueurs et option peuvent changer. Toutes les règles
+     * d'une nouvelle réservation sont revérifiées (Builder, RG03 hors la réservation elle-même) et le prix est
+     * recalculé (Strategy + Decorator). La réservation garde son numéro.
+     */
+    public Reservation modifier(Utilisateur connecte, int reservationId, DemandeReservation demande) {
+        Reservation ancienne = verifierModifiable(connecte, reservationId);
+        Utilisateur client = aJour(connecte);
+        Reservation modifiee = preparer(client, demande).modification(ancienne).build();
+        verifierLibre(modifiee);
+        reservations.sauvegarder(modifiee);
+        publier(TypeEvenement.RESERVATION_MODIFIEE, modifiee, client, "Ancien créneau : "
+                + Format.date(ancienne.getDate()) + " à " + Format.heure(ancienne.getHeureDebut()) + ", "
+                + ancienne.getDuree() + " min, " + Format.montant(ancienne.getPrixTotal()) + ".");
+        return modifiee;
     }
 
     // ------------------------------------------------------------------ UC18 Réservation récurrente
@@ -231,19 +265,28 @@ public class ReservationService {
         return paiements.trouverRemboursementsARemettre();
     }
 
-    // ------------------------------------------------------------------ UC12 / UC13 Arrivée et absence
+    // ------------------------------------------------------------------ UC12 / UC13 Fin du match et absence
 
-    /** UC12 / RG07 : l'arrivée n'est enregistrée que pour une réservation payée ; elle passe à Terminee. */
-    public Reservation enregistrerArrivee(Utilisateur gerant, int reservationId) {
-        Autorisation.exigerGerant(gerant);
-        Reservation reservation = trouver(reservationId);
-        reservation.enregistrerArrivee(maintenant());
-        reservations.sauvegarder(reservation);
-        publier(TypeEvenement.ARRIVEE_ENREGISTREE, reservation, client(reservation), null);
-        return reservation;
+    /**
+     * UC12 automatisé : toute réservation payée dont le match a commencé passe à Terminee, sans action du
+     * gérant. Appelé au démarrage puis chaque minute par l'application (comme les listes d'attente).
+     *
+     * @return les réservations terminées par cet appel
+     */
+    public List<Reservation> terminerMatchsCommences() {
+        LocalDateTime maintenant = maintenant();
+        List<Reservation> terminees = reservations.trouverParStatut(StatutReservation.PAYEE).stream()
+                .filter(r -> !maintenant.isBefore(r.debut()))
+                .toList();
+        for (Reservation reservation : terminees) {
+            reservation.terminer(maintenant);
+            reservations.sauvegarder(reservation);
+            publier(TypeEvenement.RESERVATION_TERMINEE, reservation, client(reservation), null);
+        }
+        return terminees;
     }
 
-    /** UC13 / RG09 : NoShow sans remboursement ; 3 absences suspendent le compte. */
+    /** UC13 / RG09 : réservation non payée, client absent : NoShow ; 3 absences suspendent le compte. */
     public Reservation declarerAbsence(Utilisateur gerant, int reservationId) {
         Autorisation.exigerGerant(gerant);
         Reservation reservation = trouver(reservationId);
@@ -288,10 +331,19 @@ public class ReservationService {
 
     private Reservation construire(Utilisateur client, DemandeReservation demande, Integer recurrenceId,
                                    boolean premiereOccurrence) {
+        Reservation.Builder builder = preparer(client, demande);
+        if (recurrenceId != null) {
+            builder.recurrence(recurrenceId, premiereOccurrence);
+        }
+        return builder.build();
+    }
+
+    /** Builder rempli avec la saisie du client et le prix calculé (Strategy + Decorator). */
+    private Reservation.Builder preparer(Utilisateur client, DemandeReservation demande) {
         Terrain terrain = terrain(demande.terrainId());
         Prestation prestation = calculateurPrix.calculer(terrain, demande.date(), demande.heureDebut(),
                 demande.duree(), demande.raquettes(), demande.arbitre(), client.politiqueTarifaire(demande.date()));
-        Reservation.Builder builder = Reservation.builder(horloge)
+        return Reservation.builder(horloge)
                 .client(client)
                 .terrain(terrain)
                 .creneau(demande.date(), demande.heureDebut(), demande.duree())
@@ -299,23 +351,27 @@ public class ReservationService {
                 .avecRaquettes(demande.raquettes())
                 .avecArbitre(demande.arbitre())
                 .prix(prestation.prix());
-        if (recurrenceId != null) {
-            builder.recurrence(recurrenceId, premiereOccurrence);
-        }
-        return builder.build();
     }
 
-    /** RG03 : pas deux réservations actives qui se chevauchent sur le même terrain. */
+    /**
+     * RG03 : pas deux réservations actives qui se chevauchent sur le même terrain. Une réservation modifiée
+     * ne se gêne pas elle-même : son ancien créneau est ignoré.
+     */
     private void verifierLibre(Reservation reservation) {
-        if (!estLibre(reservation.getTerrainId(), reservation.debut(), reservation.fin())) {
+        if (!estLibre(reservation.getTerrainId(), reservation.debut(), reservation.fin(), reservation.getId())) {
             throw new RegleMetierException("RG03", "Ce terrain est déjà réservé sur ce créneau : choisissez un autre "
                     + "horaire ou inscrivez-vous en liste d'attente");
         }
     }
 
     private boolean estLibre(int terrainId, LocalDateTime debut, LocalDateTime fin) {
+        return estLibre(terrainId, debut, fin, null);
+    }
+
+    private boolean estLibre(int terrainId, LocalDateTime debut, LocalDateTime fin, Integer reservationIgnoree) {
         return reservations.trouverParTerrainEtDate(terrainId, debut.toLocalDate()).stream()
                 .filter(Reservation::estActive)
+                .filter(r -> !Objects.equals(r.getId(), reservationIgnoree))
                 .noneMatch(r -> r.chevauche(debut, fin));
     }
 

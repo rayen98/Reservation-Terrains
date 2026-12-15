@@ -37,8 +37,10 @@ class ObserverTest {
         ctx.app.reservations().encaisser(ctx.gerant, r.getId());
         assertTrue(ctx.emails.pour("sami@test.tn").getLast().corps().contains("Paiement de 40,00 DT reçu"));
 
-        ctx.horloge.regler(DEMAIN.atTime(10, 20));
-        ctx.app.reservations().declarerAbsence(ctx.gerant, r.getId());
+        // l'absence ne concerne qu'une réservation non payée (une payée est terminée au début du match)
+        Reservation nonPayee = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(14, 0), 60);
+        ctx.horloge.regler(DEMAIN.atTime(14, 20));
+        ctx.app.reservations().declarerAbsence(ctx.gerant, nonPayee.getId());
         assertTrue(ctx.emails.pour("sami@test.tn").getLast().corps().contains("Absences : 1/3"));
     }
 

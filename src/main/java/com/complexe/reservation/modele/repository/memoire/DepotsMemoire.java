@@ -5,6 +5,7 @@ import com.complexe.reservation.modele.Notification;
 import com.complexe.reservation.modele.Paiement;
 import com.complexe.reservation.modele.Recurrence;
 import com.complexe.reservation.modele.Reservation;
+import com.complexe.reservation.modele.StatutReservation;
 import com.complexe.reservation.modele.TarifSaisonnier;
 import com.complexe.reservation.modele.Terrain;
 import com.complexe.reservation.modele.TypeTerrain;
@@ -71,6 +72,11 @@ public final class DepotsMemoire {
         @Override
         public List<Reservation> trouverParClient(int clientId) {
             return filtrer(r -> r.getClientId() == clientId);
+        }
+
+        @Override
+        public List<Reservation> trouverParStatut(StatutReservation statut) {
+            return filtrer(r -> r.getStatut() == statut);
         }
 
         @Override

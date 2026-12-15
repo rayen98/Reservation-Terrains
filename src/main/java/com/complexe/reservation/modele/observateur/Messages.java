@@ -23,7 +23,9 @@ public final class Messages {
             case RESERVATION_ANNULEE -> "Votre réservation " + decrire(r) + " est annulée.";
             case ABSENCE_DECLAREE -> "Absence enregistrée pour la réservation " + decrire(r) + ".";
             case PLACE_LIBEREE -> "Bonne nouvelle : une place s'est libérée. Vous avez 30 minutes pour réserver.";
-            case ARRIVEE_ENREGISTREE -> null;
+            case RESERVATION_MODIFIEE -> "Votre réservation est modifiée : " + decrire(r) + ". Nouveau montant : "
+                    + Format.montant(r.getPrixTotal()) + ", à régler sur place, en espèces, avant le début du match.";
+            case RESERVATION_TERMINEE -> null;
         };
         return Optional.ofNullable(message).map(m -> ajouterDetail(m, e.detail()));
     }
@@ -33,6 +35,7 @@ public final class Messages {
         String client = e.client() == null ? "un client" : e.client().nomComplet();
         String message = switch (e.type()) {
             case RESERVATION_ANNULEE -> "Réservation " + decrire(r) + " de " + client + " annulée.";
+            case RESERVATION_MODIFIEE -> "Réservation " + decrire(r) + " modifiée par " + client + ".";
             case ABSENCE_DECLAREE -> "Absence de " + client + " pour la réservation " + decrire(r) + ".";
             default -> null;
         };

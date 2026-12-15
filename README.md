@@ -27,16 +27,23 @@ Dans VS Code, on peut aussi lancer directement la classe `com.complexe.reservati
 **Compte gérant** créé automatiquement au premier démarrage : `gerant@complexe.tn` / `gerant123`
 (à changer avant toute utilisation réelle). Les clients créent leur compte depuis l'écran d'accueil.
 
+**Comptes de démonstration**, créés aussi au premier démarrage sur chaque poste :
+
+| Compte | E-mail | Mot de passe |
+|---|---|---|
+| Admin (gérant) | `admin@complexe.tn` | `1234` |
+| User (client) | `user@complexe.tn` | `1234` |
+
 ## Interface (JavaFX)
 
 | Écran | Cas d'utilisation |
 |---|---|
 | Accueil (visiteur) | UC03 disponibilités et tarifs ; boutons UC01 Créer un compte, UC02 Se connecter |
 | Client > Réserver | UC04, UC05 (récapitulatif du prix), UC06 options, UC07 liste d'attente si complet, UC18 chaque semaine |
-| Client > Mes réservations | UC10, UC09 annuler (conditions affichées), suivi des listes d'attente |
+| Client > Mes réservations | UC10, RG15 modifier (fenêtre avec le nouveau prix), UC09 annuler (conditions affichées), suivi des listes d'attente |
 | Client > Mon compte | UC11 abonnement, profil et absences |
 | Client / Gérant > Messages | UC17 journal des messages |
-| Gérant > Planning | UC08 encaisser, UC12 arrivée, UC13 absence, UC09 annuler au comptoir |
+| Gérant > Planning | UC08 encaisser, UC13 absence (réservation non payée), UC09 annuler au comptoir ; plus de bouton « arrivée » (voir UC12 automatisé) |
 | Gérant > Remboursements | UC09 étape 5 : remboursement remis |
 | Gérant > Terrains et tarifs | UC14 terrains, UC15 prix de l'heure et des options |
 | Gérant > Tarifs saisonniers | UC19 |
@@ -45,8 +52,9 @@ Dans VS Code, on peut aussi lancer directement la classe `com.complexe.reservati
 
 Toutes les actions passent par `Dialogues.executer` : une règle non respectée affiche son message
 (ENF06) et une saisie invalide est redemandée sans fermer l'application (ENF07). Les heures et durées se
-choisissent dans des listes, ce qui empêche les valeurs impossibles. Chaque minute, l'interface appelle
-`traiterExpirations()` pour faire avancer les listes d'attente (RG10).
+choisissent dans des listes, ce qui empêche les valeurs impossibles. Au démarrage puis chaque minute, l'interface appelle
+`terminerMatchsCommences()` (une réservation payée passe à « terminée » au début du match, UC12 automatisé)
+et `traiterExpirations()` pour faire avancer les listes d'attente (RG10).
 
 Configuration :
 - **Base** : `src/main/resources/db.properties` (root sans mot de passe par défaut). Pour d'autres valeurs,
@@ -110,16 +118,16 @@ classDiagram
     class Reservation {
         id, clientId, terrainId, date, heureDebut, duree
         nbJoueurs, avecRaquettes, avecArbitre, prixTotal
-        payer() annuler() enregistrerArrivee() declarerAbsence()
+        payer() annuler() terminer() declarerAbsence() verifierModification()
     }
     class Builder {
         client() terrain() creneau() joueurs()
-        avecRaquettes() avecArbitre() prix()
+        avecRaquettes() avecArbitre() prix() modification()
         build() Reservation
     }
     class EtatReservation {
         <<interface>>
-        payer() annuler() enregistrerArrivee() declarerAbsence()
+        payer() annuler() terminer() declarerAbsence() verifierModification()
     }
     class PolitiqueTarifaire {
         <<interface>>
@@ -185,10 +193,10 @@ classDiagram
 
 | Pattern | Où | Problème réglé |
 |---|---|---|
-| Builder | `Reservation.Builder` | Les 3 champs obligatoires et 3 optionnels ne passent pas par des constructeurs télescopiques ; `build()` vérifie RG01, RG02, RG04, RG05, RG06 : aucune réservation invalide n'existe. |
+| Builder | `Reservation.Builder` | Les 3 champs obligatoires et 3 optionnels ne passent pas par des constructeurs télescopiques ; `build()` vérifie RG01, RG02, RG04, RG05, RG06 : aucune réservation invalide n'existe. Une modification (RG15) repasse par le Builder (`modification(ancienne)`), donc par les mêmes règles. |
 | Strategy | `modele.tarif.PolitiqueTarifaire`, `TarifNormal/Etudiant/Abonne` | La remise par profil n'est pas codée en if/else ; une nouvelle offre = une nouvelle classe. |
 | Decorator | `modele.tarif.option.*` | Les options se cumulent librement sans une sous-classe par combinaison. |
-| State | `modele.etat.*` | Les règles des 5 états × 4 actions sont regroupées par état ; une action interdite est refusée avec l'état actuel. |
+| State | `modele.etat.*` | Les règles des 5 états × 5 actions (payer, annuler, terminer, absence, modifier) sont regroupées par état ; une action interdite est refusée avec l'état actuel. |
 | Observer | `modele.evenement.*`, `modele.observateur.*` | Le service publie un événement ; journal, e-mail, liste d'attente et statistiques réagissent sans que le service les connaisse. |
 
 ## Choix d'interprétation des règles
@@ -204,6 +212,12 @@ classDiagram
   (colonne `remis` ajoutée au diagramme du cahier des charges).
 - **Journal des messages** : table `notification` ajoutée ; `utilisateur_id` nul = message pour les gérants.
 - **Récurrence** : le jour de la semaine est celui de la première date ; la 1re occurrence respecte la limite des 14 jours.
+- **Fin du match (UC12 automatisé)** : le gérant n'enregistre plus l'arrivée. Une réservation payée passe à
+  « terminée » dès l'heure de début du match. L'absence (RG09) ne concerne donc plus que les réservations non payées.
+- **Modification (RG15)** : le client modifie date, heure, durée, terrain (du même type), joueurs et option d'une
+  réservation non payée, avant le début du match. Toutes les règles d'une nouvelle réservation sont revérifiées
+  (RG03 sans compter la réservation elle-même), le prix est recalculé et la réservation garde son numéro.
+  Une réservation payée ne se modifie plus : le client peut l'annuler (remboursement à 100 %).
 
 ## Entorses SOLID documentées (ENF04)
 
@@ -213,19 +227,19 @@ classDiagram
 
 ## Tests (ENF02)
 
-`mvn test` : au moins un test par règle de gestion (RG01 à RG14) et un par pattern.
+`mvn test` : au moins un test par règle de gestion (RG01 à RG15) et un par pattern.
 
 | Classe de test | Couvre |
 |---|---|
 | `ReservationBuilderTest` | Builder, RG01, RG02, RG04, RG05, RG06 |
-| `EtatReservationTest` | State, RG07, RG08, RG09 |
+| `EtatReservationTest` | State, RG07, RG08, RG09, RG15 |
 | `CalculPrixTest` | Strategy, Decorator, RG11, RG12, RG14 |
-| `ReservationServiceTest` | RG03, RG07, RG08, RG09, RG13 |
+| `ReservationServiceTest` | RG03, RG07, RG08, RG09, RG13, RG15, UC12 automatisé |
 | `ListeAttenteServiceTest` | RG10, UC07 |
 | `ObserverTest` | Observer, UC17 |
 | `CompteServiceTest` | UC01, UC02, UC11, UC20 |
 | `MysqlIntegrationTest` | repositories JDBC sur la vraie base (ignoré si MySQL est éteint) |
-| `InterfaceTest` | construit tous les écrans JavaFX et réserve en appuyant sur les boutons |
+| `InterfaceTest` | construit tous les écrans JavaFX, réserve en appuyant sur les boutons, refuse de modifier une réservation payée |
 
 ## Reste à faire
 

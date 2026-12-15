@@ -108,6 +108,17 @@ public class CompteService {
                         Profil.NORMAL, null, 0, false)));
     }
 
+    /**
+     * Crée un compte client de démonstration au démarrage s'il n'existe pas encore. Comme pour le gérant,
+     * la longueur minimale du mot de passe (réservée à l'inscription par l'écran) ne s'applique pas.
+     */
+    public Utilisateur creerClientSiAbsent(String nom, String prenom, String email, String motDePasse) {
+        String emailNormalise = email.trim().toLowerCase(Locale.ROOT);
+        return utilisateurs.trouverParEmail(emailNormalise).orElseGet(() -> utilisateurs.sauvegarder(
+                new Utilisateur(null, nom, prenom, emailNormalise, null, MotDePasse.hacher(motDePasse), Role.CLIENT,
+                        Profil.NORMAL, null, 0, false)));
+    }
+
     private static boolean estVide(String valeur) {
         return valeur == null || valeur.isBlank();
     }

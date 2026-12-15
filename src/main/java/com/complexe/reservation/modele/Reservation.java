@@ -19,7 +19,8 @@ import java.util.Set;
  *   <li>State : {@link EtatReservation} porte les règles de chaque état ;</li>
  *   <li>Observer : les services publient les événements de la réservation.</li>
  * </ul>
- * Les données sont immuables après création ; seul l'état évolue.
+ * Les données sont immuables : une modification (RG15) passe à nouveau par le Builder, qui crée une
+ * réservation corrigée gardant le même numéro ({@link Builder#modification(Reservation)}).
  */
 public final class Reservation {
 
@@ -88,8 +89,14 @@ public final class Reservation {
         etat = etat.annuler(this, maintenant);
     }
 
-    public void enregistrerArrivee(LocalDateTime maintenant) {
-        etat = etat.enregistrerArrivee(this, maintenant);
+    /** UC12 automatisé : au début du match, une réservation payée passe à Terminee. */
+    public void terminer(LocalDateTime maintenant) {
+        etat = etat.terminer(this, maintenant);
+    }
+
+    /** RG15 : refuse la modification si la réservation est payée, finie ou si le match a commencé. */
+    public void verifierModification(LocalDateTime maintenant) {
+        etat.verifierModification(this, maintenant);
     }
 
     public void declarerAbsence(LocalDateTime maintenant) {
@@ -196,6 +203,7 @@ public final class Reservation {
         private BigDecimal prixTotal;
         private Integer recurrenceId;
         private boolean limiteAvanceIgnoree;
+        private Reservation origine;
 
         private Builder(Clock horloge) {
             this.horloge = Objects.requireNonNull(horloge, "horloge");
@@ -245,6 +253,17 @@ public final class Reservation {
             return this;
         }
 
+        /**
+         * RG15 : la réservation construite remplace {@code ancienne} ; elle garde son numéro, sa date de création
+         * et sa récurrence. Toutes les règles sont revérifiées ; pour une occurrence de récurrence dont la date
+         * ne change pas, la limite des 14 jours reste levée.
+         */
+        public Builder modification(Reservation ancienne) {
+            this.origine = ancienne;
+            this.recurrenceId = ancienne.getRecurrenceId();
+            return this;
+        }
+
         public Reservation build() {
             exiger(client != null, "UC04", "Le client est obligatoire");
             exiger(terrain != null, "UC04", "Le terrain est obligatoire");
@@ -253,6 +272,16 @@ public final class Reservation {
                     "Le client et le terrain doivent être enregistrés");
             exiger(!client.isSuspendu(), "RG09",
                     "Votre compte est suspendu après 3 absences : adressez-vous au gérant pour le réactiver");
+
+            // RG15 : une modification reste la réservation du même client, pour le même sport
+            if (origine != null) {
+                exiger(origine.getClientId() == client.getId(), "RG15",
+                        "Vous ne pouvez modifier que vos propres réservations");
+                exiger(origine.getTypeTerrain() == terrain.getType(), "RG15",
+                        "Une réservation de " + origine.getTypeTerrain().getLibelle().toLowerCase()
+                                + " ne peut pas devenir une réservation de " + terrain.getType().getLibelle()
+                                .toLowerCase() + " : annulez-la puis réservez à nouveau");
+            }
 
             // RG01
             exiger(DUREES_AUTORISEES.contains(duree), "RG01", "Un créneau dure 60 ou 90 minutes");
@@ -282,14 +311,17 @@ public final class Reservation {
             LocalDateTime maintenant = LocalDateTime.now(horloge);
             exiger(LocalDateTime.of(date, heureDebut).isAfter(maintenant), "RG06",
                     "Le créneau doit être dans le futur");
-            exiger(limiteAvanceIgnoree || !date.isAfter(maintenant.toLocalDate().plusDays(JOURS_RESERVATION_MAX)),
+            boolean occurrenceInchangee = origine != null && recurrenceId != null && date.equals(origine.getDate());
+            exiger(limiteAvanceIgnoree || occurrenceInchangee
+                            || !date.isAfter(maintenant.toLocalDate().plusDays(JOURS_RESERVATION_MAX)),
                     "RG06", "On ne peut pas réserver plus de " + JOURS_RESERVATION_MAX + " jours à l'avance");
 
             exiger(prixTotal != null && prixTotal.signum() >= 0, "UC05",
                     "Le prix doit être calculé avant de créer la réservation");
 
-            return new Reservation(null, client.getId(), terrain.getId(), terrain.getType(), date, heureDebut,
-                    duree, nbJoueurs, avecRaquettes, avecArbitre, prixTotal, maintenant, recurrenceId,
+            return new Reservation(origine == null ? null : origine.getId(), client.getId(), terrain.getId(),
+                    terrain.getType(), date, heureDebut, duree, nbJoueurs, avecRaquettes, avecArbitre, prixTotal,
+                    origine == null ? maintenant : origine.getDateCreation(), recurrenceId,
                     new EtatEnAttentePaiement());
         }
 

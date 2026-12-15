@@ -1,5 +1,6 @@
 package com.complexe.reservation.modele.etat;
 
+import com.complexe.reservation.modele.exception.RegleMetierException;
 import com.complexe.reservation.modele.Reservation;
 import com.complexe.reservation.modele.StatutReservation;
 import java.time.LocalDateTime;
@@ -24,15 +25,22 @@ public final class EtatPayee implements EtatReservation {
         return new EtatAnnulee();
     }
 
+    /**
+     * UC12 automatisé : une réservation payée passe à Terminee dès le début du match, sans action du gérant.
+     * L'absence ne concerne donc plus que les réservations non payées.
+     */
     @Override
-    public EtatReservation enregistrerArrivee(Reservation reservation, LocalDateTime maintenant) {
+    public EtatReservation terminer(Reservation reservation, LocalDateTime maintenant) {
+        if (maintenant.isBefore(reservation.debut())) {
+            throw new RegleMetierException("RG07", "Le match n'a pas encore commencé");
+        }
         return new EtatTerminee();
     }
 
-    /** RG09 : absence sans remboursement. */
+    /** RG15 : une réservation payée n'est plus modifiable ; le client peut l'annuler (remboursement à 100 %). */
     @Override
-    public EtatReservation declarerAbsence(Reservation reservation, LocalDateTime maintenant) {
-        Delais.absenceDeclarable(reservation, maintenant);
-        return new EtatNoShow();
+    public void verifierModification(Reservation reservation, LocalDateTime maintenant) {
+        throw new RegleMetierException("RG15", "Une réservation payée ne peut plus être modifiée : annulez-la "
+                + "(remboursement à 100 %) puis réservez à nouveau");
     }
 }

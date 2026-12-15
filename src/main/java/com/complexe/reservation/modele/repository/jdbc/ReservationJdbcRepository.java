@@ -42,11 +42,21 @@ public class ReservationJdbcRepository extends JdbcBase<Reservation> implements 
                 ps.setObject(12, r.getDateCreation());
             }));
         } else {
-            // Les données sont immuables : seul l'état change (pattern State).
-            executer("UPDATE reservation SET etat = ? WHERE id = ?", ps -> {
-                ps.setString(1, r.getStatut().name());
-                ps.setInt(2, r.getId());
-            });
+            // Changement d'état (pattern State) ou modification par le client (RG15).
+            executer("UPDATE reservation SET terrain_id = ?, date_reservation = ?, heure_debut = ?, duree = ?, "
+                    + "nb_joueurs = ?, avec_raquettes = ?, avec_arbitre = ?, etat = ?, prix_total = ? WHERE id = ?",
+                    ps -> {
+                        ps.setInt(1, r.getTerrainId());
+                        ps.setObject(2, r.getDate());
+                        ps.setObject(3, r.getHeureDebut());
+                        ps.setInt(4, r.getDuree());
+                        ps.setInt(5, r.getNbJoueurs());
+                        ps.setBoolean(6, r.isAvecRaquettes());
+                        ps.setBoolean(7, r.isAvecArbitre());
+                        ps.setString(8, r.getStatut().name());
+                        ps.setBigDecimal(9, r.getPrixTotal());
+                        ps.setInt(10, r.getId());
+                    });
         }
         return r;
     }
@@ -75,6 +85,11 @@ public class ReservationJdbcRepository extends JdbcBase<Reservation> implements 
     @Override
     public List<Reservation> trouverParClient(int clientId) {
         return lister(SELECT + "WHERE r.client_id = ?" + TRI, ps -> ps.setInt(1, clientId));
+    }
+
+    @Override
+    public List<Reservation> trouverParStatut(StatutReservation statut) {
+        return lister(SELECT + "WHERE r.etat = ?" + TRI, ps -> ps.setString(1, statut.name()));
     }
 
     @Override
