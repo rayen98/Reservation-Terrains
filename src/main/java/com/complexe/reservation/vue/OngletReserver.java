@@ -23,7 +23,7 @@ import javafx.scene.layout.VBox;
 
 /**
  * Vue UC04 Réserver un créneau, UC05 prix, UC06 options, UC07 liste d'attente (scénario A1),
- * UC18 réservation récurrente. Le client choisit seulement la date : chaque terrain affiche toutes ses heures
+ * UC18 réservation récurrente, UC11 abonnement. Le client choisit seulement la date : chaque terrain affiche toutes ses heures
  * de début (un match dure 90 minutes), en vert si elles sont libres, en rouge si elles sont déjà réservées,
  * en gris si elles sont passées. Un clic sur une heure choisit à la fois le terrain et l'heure.
  */
@@ -53,6 +53,7 @@ public final class OngletReserver extends Onglet {
     private final DatePicker fin = Saisie.date(null);
     private final TextArea recapitulatif = new TextArea();
     private final Button confirmer = Composants.boutonPrincipal("Confirmer la réservation");
+    private final Button abonner = Composants.bouton("M'abonner : ce créneau chaque semaine pendant 4 semaines (-20 %)");
 
     public OngletReserver() {
         super("Réserver");
@@ -63,6 +64,7 @@ public final class OngletReserver extends Onglet {
         attente.managedProperty().bind(attente.visibleProperty());
         fin.disableProperty().bind(recurrente.selectedProperty().not());
         confirmer.setDisable(true);
+        abonner.disableProperty().bind(confirmer.disableProperty()); // seulement sur une heure libre
         etatTerrain.setWrapText(true);
         for (javafx.scene.Node n : List.of(libelleRaquettes, raquettes, aideRaquettes, arbitre)) {
             n.managedProperty().bind(n.visibleProperty());
@@ -93,9 +95,12 @@ public final class OngletReserver extends Onglet {
                 details,
                 Composants.titre("4. Récapitulatif"),
                 recapitulatif,
-                confirmer,
+                Composants.ligne(confirmer, abonner),
                 Composants.aide("Le paiement se fait uniquement sur place, en espèces, auprès du gérant, "
-                        + "avant le début du match. Annulation sans frais tant que la réservation n'est pas payée.")));
+                        + "avant le début du match. Annulation sans frais tant que la réservation n'est pas payée."),
+                Composants.aide("Abonnement : un match garanti par semaine pendant un mois, au même terrain et à la "
+                        + "même heure. Les 4 matchs se paient d'avance, en une fois, avec -20 %, et ne peuvent pas "
+                        + "être annulés ; ensuite toutes vos réservations ont -20 % jusqu'à la fin du mois.")));
         defilement.setFitToWidth(true);
         setContent(defilement);
     }
@@ -137,6 +142,10 @@ public final class OngletReserver extends Onglet {
 
     public Button boutonConfirmer() {
         return confirmer;
+    }
+
+    public Button boutonAbonner() {
+        return abonner;
     }
 
     /** Heure choisie sur un terrain (libre ou non), ou null. */

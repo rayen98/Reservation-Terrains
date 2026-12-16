@@ -30,6 +30,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +50,7 @@ class MysqlIntegrationTest {
     @BeforeEach
     void preparer() {
         assumeTrue(bd.estDisponible(), "Base MySQL indisponible : démarrer MySQL dans XAMPP et importer schema.sql");
+        new MiseAJourBase(bd).appliquer(); // comme au démarrage de l'application
         app = new Application(Application.Depots.mysql(bd), new EnvoyeurEmailMemoire(), Clock.systemDefaultZone());
     }
 
@@ -91,6 +93,14 @@ class MysqlIntegrationTest {
         assertEquals(3, recurrence.creees().size());
         Recurrence relueRecurrence = app.depots().recurrences().trouverParId(recurrence.recurrence().getId()).orElseThrow();
         assertEquals(demain.getDayOfWeek(), relueRecurrence.getJourSemaine());
+        assertFalse(relueRecurrence.isAbonnement());
+
+        List<Reservation> abonnement = app.reservations().souscrireAbonnement(connecte,
+                new DemandeReservation(terrain.getId(), demain, LocalTime.of(16, 0), 90, 2, 0, false));
+        assertTrue(app.depots().recurrences().trouverParId(abonnement.getFirst().getRecurrenceId()).orElseThrow()
+                .isAbonnement());
+        assertEquals(4, app.reservations().encaisser(gerant, abonnement.getLast().getId()).size());
+        assertEquals(demain.plusWeeks(4).minusDays(1), app.comptes().trouver(client.getId()).getDateFinAbonnement());
 
         assertFalse(app.depots().notifications().trouverParDestinataire(connecte.getId()).isEmpty());
         assertTrue(app.depots().notifications().trouverPourGerants().stream()

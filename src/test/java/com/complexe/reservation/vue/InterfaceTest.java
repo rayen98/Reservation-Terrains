@@ -329,6 +329,30 @@ class InterfaceTest {
         assertEquals(List.of(), erreurs);
     }
 
+    @Test
+    @DisplayName("Réserver : « M'abonner » réserve l'heure choisie 4 semaines ; « Mon compte » montre le mois à payer")
+    void abonnementDepuisReserver() throws Exception {
+        surFx(() -> {
+            TabPane onglets = (TabPane) new ControleurClient(app, client, () -> { }).vue();
+            Tab reserver = onglets.getTabs().getFirst();
+            noeud(reserver, DatePicker.class).setValue(LocalDate.now().plusDays(1));
+            Button abonner = bouton(reserver, "M'abonner : ce créneau chaque semaine pendant 4 semaines (-20 %)");
+            assertTrue(abonner.isDisabled(), "il faut d'abord choisir une heure libre");
+
+            creneau(reserver, TypeTerrain.PADEL, LocalTime.of(10, 0)).fire();
+            abonner.fire();
+            ouvrirTous(onglets);
+            Tab compte = onglets.getTabs().stream().filter(t -> t.getText().equals("Mon compte")).findFirst()
+                    .orElseThrow();
+            assertTrue(noeuds(compte.getContent()).anyMatch(n -> n instanceof Label l
+                    && l.getText().contains("en attente de paiement")), "le mois à payer est affiché");
+        });
+
+        assertEquals(List.of(), erreurs);
+        assertTrue(infos.getFirst().startsWith("Abonnement réservé"), infos.toString());
+        assertEquals(4, app.reservations().abonnementAPayer(client).size());
+    }
+
     /** Bouton d'une heure de début sur le terrain du type donné, dans l'onglet Réserver. */
     private static ToggleButton creneau(Tab reserver, TypeTerrain type, LocalTime heure) {
         return noeuds(reserver.getContent())

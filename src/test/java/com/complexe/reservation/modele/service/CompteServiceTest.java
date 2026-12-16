@@ -10,6 +10,7 @@ import com.complexe.reservation.modele.Profil;
 import com.complexe.reservation.modele.Utilisateur;
 import com.complexe.reservation.support.Contexte;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,13 +48,19 @@ class CompteServiceTest {
     }
 
     @Test
-    @DisplayName("UC11 : l'abonnement dure le nombre de mois choisi et se prolonge s'il est actif")
-    void abonnement() {
-        comptes.souscrireAbonnement(ctx.client, 1);
-        assertEquals(LocalDate.of(2026, 4, 2), ctx.client.getDateFinAbonnement());
-        comptes.souscrireAbonnement(ctx.client, 2);
-        assertEquals(LocalDate.of(2026, 6, 2), ctx.client.getDateFinAbonnement());
-        assertEquals("UC11", refus(() -> comptes.souscrireAbonnement(ctx.client, 0)));
+    @DisplayName("RG12 : le profil abonné reste bloqué pendant l'abonnement ; après sa fin, le client en change")
+    void profilApresAbonnement() {
+        Utilisateur etudiant = comptes.trouver(ctx.etudiant.getId());
+        etudiant.souscrireAbonnement(LocalDate.of(2026, 3, 29)); // abonnement payé, comme après un encaissement
+        ctx.app.depots().utilisateurs().sauvegarder(etudiant);
+        assertEquals(Profil.ABONNE, etudiant.profilEnVigueur(LocalDate.of(2026, 3, 29)));
+        assertEquals("RG12", refus(() -> comptes.modifierInformations(ctx.etudiant, "Trabelsi", "Lina",
+                "lina@test.tn", null, Profil.ETUDIANT)));
+
+        ctx.horloge.regler(LocalDateTime.of(2026, 3, 30, 9, 0)); // le lendemain de la fin
+        assertEquals(Profil.NORMAL, etudiant.profilEnVigueur(LocalDate.of(2026, 3, 30)));
+        comptes.modifierInformations(ctx.etudiant, "Trabelsi", "Lina", "lina@test.tn", null, Profil.ETUDIANT);
+        assertEquals(Profil.ETUDIANT, comptes.trouver(ctx.etudiant.getId()).getProfil());
     }
 
     @Test

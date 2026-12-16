@@ -18,8 +18,11 @@ import com.complexe.reservation.modele.repository.ReservationRepository;
 import com.complexe.reservation.modele.repository.TerrainRepository;
 import com.complexe.reservation.modele.repository.UtilisateurRepository;
 import com.complexe.reservation.modele.tarif.CalculateurPrix;
+import com.complexe.reservation.modele.tarif.PolitiqueTarifaire;
+import com.complexe.reservation.modele.tarif.TarifAbonne;
 import com.complexe.reservation.modele.tarif.option.Prestation;
 import com.complexe.reservation.modele.util.Format;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -33,7 +36,8 @@ import java.util.stream.Collectors;
 
 /**
  * Cycle de vie d'une réservation : UC03 disponibilités, UC04 réserver, UC05 prix, UC08 encaisser,
- * UC09 annuler, UC10 consulter, UC12 fin automatique du match, UC13 absence, UC18 récurrence, RG15 modifier.
+ * UC09 annuler, UC10 consulter, UC11 abonnement, UC12 fin automatique du match, UC13 absence, UC18 récurrence,
+ * RG15 modifier.
  */
 public class ReservationService {
 
@@ -142,6 +146,10 @@ public class ReservationService {
         if (reservation.getClientId() != connecte.getId()) {
             throw new RegleMetierException("RG15", "Vous ne pouvez modifier que vos propres réservations");
         }
+        if (abonnementDe(reservation).isPresent()) {
+            throw new RegleMetierException("UC11", "Les matchs d'un abonnement ne peuvent pas être modifiés : "
+                    + "le créneau est le même chaque semaine");
+        }
         reservation.verifierModification(maintenant());
         return reservation;
     }
@@ -218,19 +226,171 @@ public class ReservationService {
         return new ResultatRecurrence(recurrence, creees, ignorees);
     }
 
+    // ------------------------------------------------------------------ UC11 Abonnement
+
+    /**
+     * UC11 : aperçu avant confirmation. Les 4 matchs de l'abonnement (même terrain, même jour, même heure,
+     * 4 semaines de suite) au tarif abonné, avec toutes les règles vérifiées, mais rien n'est enregistré.
+     */
+    public List<Reservation> devisAbonnement(Utilisateur connecte, DemandeReservation premierMatch) {
+        Autorisation.exigerConnecte(connecte);
+        return matchsAbonnement(aJour(connecte), premierMatch, null);
+    }
+
+    /**
+     * UC11 : un abonnement garantit un match par semaine pendant un mois (4 semaines). Les 4 matchs sont réservés
+     * d'un coup, en attente de paiement : le client paie le mois entier au comptoir et l'abonnement devient actif
+     * à l'encaissement. Pour renouveler, le client choisit un nouveau créneau après la fin de son abonnement.
+     *
+     * @return les 4 matchs, dans l'ordre
+     */
+    public List<Reservation> souscrireAbonnement(Utilisateur connecte, DemandeReservation premierMatch) {
+        Autorisation.exigerConnecte(connecte);
+        Utilisateur client = aJour(connecte);
+        matchsAbonnement(client, premierMatch, null); // tout est vérifié avant d'enregistrer quoi que ce soit
+        Recurrence abonnement = recurrences.sauvegarder(Recurrence.abonnement(client.getId(), premierMatch.terrainId(),
+                premierMatch.date(), premierMatch.heureDebut(), premierMatch.duree()));
+        List<Reservation> matchs = matchsAbonnement(client, premierMatch, abonnement.getId());
+        matchs.forEach(reservations::sauvegarder);
+        publier(TypeEvenement.ABONNEMENT_RESERVE, matchs.getFirst(), client, resumeAbonnement(matchs));
+        return matchs;
+    }
+
+    /** UC11 : résumé d'un abonnement (ses matchs dans l'ordre), montré au client avant et après la souscription. */
+    public static String resumeAbonnement(List<Reservation> matchs) {
+        Reservation premier = matchs.getFirst();
+        BigDecimal total = matchs.stream().map(Reservation::getPrixTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return matchs.size() + " matchs de " + premier.getTypeTerrain().getLibelle().toLowerCase() + ", chaque "
+                + Recurrence.jourEnFrancais(premier.getDate().getDayOfWeek()).toLowerCase() + " à "
+                + Format.heure(premier.getHeureDebut()) + " : "
+                + matchs.stream().map(r -> Format.date(r.getDate())).collect(Collectors.joining(", ")) + ".\n"
+                + "Total au tarif abonné (-20 %) : " + Format.montant(total) + ", à régler en une fois, en espèces, "
+                + "au comptoir, avant le premier match. L'abonnement est actif dès le paiement.";
+    }
+
+    /** Mon compte : matchs d'abonnement réservés mais pas encore payés (vide si rien n'est à payer). */
+    public List<Reservation> abonnementAPayer(Utilisateur connecte) {
+        Autorisation.exigerConnecte(connecte);
+        LocalDateTime maintenant = maintenant();
+        return reservationsDuClient(connecte).stream()
+                .filter(r -> r.getStatut() == StatutReservation.EN_ATTENTE_PAIEMENT && r.debut().isAfter(maintenant))
+                .filter(r -> abonnementDe(r).isPresent())
+                .toList();
+    }
+
+    /**
+     * Les matchs d'un abonnement, construits mais pas enregistrés. Le premier respecte toutes les règles d'une
+     * réservation (dont les 14 jours) ; tous sont au tarif abonné. Tout ou rien : si une seule semaine est
+     * prise, l'abonnement est refusé et le client choisit un autre créneau.
+     */
+    private List<Reservation> matchsAbonnement(Utilisateur client, DemandeReservation premierMatch,
+                                               Integer abonnementId) {
+        if (client.estGerant()) {
+            throw new RegleMetierException("UC11", "Seul un client peut s'abonner");
+        }
+        verifierUnSeulAbonnement(client, premierMatch.date());
+        Recurrence mois = Recurrence.abonnement(client.getId(), premierMatch.terrainId(), premierMatch.date(),
+                premierMatch.heureDebut(), premierMatch.duree());
+        List<Reservation> matchs = new ArrayList<>();
+        for (LocalDate date : mois.dates()) {
+            matchs.add(preparer(client, premierMatch.pourDate(date), new TarifAbonne())
+                    .recurrence(abonnementId, date.equals(premierMatch.date()))
+                    .build());
+        }
+        List<String> prises = matchs.stream()
+                .filter(m -> !estLibre(m.getTerrainId(), m.debut(), m.fin()))
+                .map(m -> Format.date(m.getDate()))
+                .toList();
+        if (!prises.isEmpty()) {
+            throw new RegleMetierException("UC11", "Abonnement impossible : ce terrain est déjà réservé à cette heure "
+                    + "le " + String.join(", ", prises) + ". Choisissez un créneau libre les 4 semaines.");
+        }
+        return matchs;
+    }
+
+    /**
+     * UC11 : un seul abonnement à la fois. Le renouvellement commence après la fin du mois en cours ; un
+     * abonnement dont tous les matchs ont été annulés ne compte plus.
+     */
+    private void verifierUnSeulAbonnement(Utilisateur client, LocalDate premierMatch) {
+        recurrences.trouverParClient(client.getId()).stream()
+                .filter(Recurrence::isAbonnement)
+                .filter(a -> !premierMatch.isAfter(a.finAbonnement()))
+                .filter(a -> matchsDe(a).stream().anyMatch(r -> r.getStatut() != StatutReservation.ANNULEE))
+                .findFirst()
+                .ifPresent(a -> {
+                    throw new RegleMetierException("UC11", "Vous avez déjà un abonnement jusqu'au "
+                            + Format.date(a.finAbonnement()) + " : pour le renouveler, choisissez un premier match "
+                            + "à partir du " + Format.date(a.finAbonnement().plusDays(1)));
+                });
+    }
+
+    private Optional<Recurrence> abonnementDe(Reservation reservation) {
+        return Optional.ofNullable(reservation.getRecurrenceId())
+                .flatMap(recurrences::trouverParId)
+                .filter(Recurrence::isAbonnement);
+    }
+
+    private List<Reservation> matchsDe(Recurrence recurrence) {
+        return reservations.trouverParClient(recurrence.getClientId()).stream()
+                .filter(r -> recurrence.getId().equals(r.getRecurrenceId()))
+                .sorted(Comparator.comparing(Reservation::debut))
+                .toList();
+    }
+
     // ------------------------------------------------------------------ UC08 Encaisser
 
-    /** UC08 / RG07 : le gérant encaisse en espèces avant le match ; la réservation passe à Payee. */
-    public Paiement encaisser(Utilisateur gerant, int reservationId) {
+    /**
+     * UC08 : ce que le gérant encaisse en choisissant cette réservation. D'habitude elle seule ; pour un match
+     * d'abonnement pas encore payé, tous les matchs du mois encore à payer (UC11 : le mois se paie en une fois).
+     */
+    public List<Reservation> aEncaisser(Utilisateur gerant, int reservationId) {
         Autorisation.exigerGerant(gerant);
         Reservation reservation = trouver(reservationId);
+        if (reservation.getStatut() != StatutReservation.EN_ATTENTE_PAIEMENT) {
+            return List.of(reservation); // l'état refusera le paiement avec le bon message
+        }
+        return abonnementDe(reservation)
+                .map(a -> matchsDe(a).stream()
+                        .filter(r -> r.getStatut() == StatutReservation.EN_ATTENTE_PAIEMENT)
+                        .toList())
+                .orElse(List.of(reservation));
+    }
+
+    /**
+     * UC08 / RG07 : le gérant encaisse en espèces avant le match ; la réservation passe à Payee. Pour un
+     * abonnement, tout le mois est encaissé et l'abonnement devient actif : -20 % sur toutes les réservations
+     * du client jusqu'à sa fin.
+     *
+     * @return un paiement par réservation encaissée
+     */
+    public List<Paiement> encaisser(Utilisateur gerant, int reservationId) {
+        List<Reservation> lot = aEncaisser(gerant, reservationId);
         LocalDateTime maintenant = maintenant();
-        reservation.payer(maintenant);
-        reservations.sauvegarder(reservation);
-        Paiement paiement = paiements.sauvegarder(new Paiement(null, reservation.getId(), reservation.getPrixTotal(),
-                maintenant, TypePaiement.PAIEMENT, true));
-        publier(TypeEvenement.PAIEMENT_ENCAISSE, reservation, client(reservation), null);
-        return paiement;
+        for (Reservation reservation : lot) {
+            reservation.payer(maintenant); // dans l'ordre des dates : si le premier match a commencé, rien n'est payé
+        }
+        List<Paiement> recus = new ArrayList<>();
+        for (Reservation reservation : lot) {
+            reservations.sauvegarder(reservation);
+            recus.add(paiements.sauvegarder(new Paiement(null, reservation.getId(), reservation.getPrixTotal(),
+                    maintenant, TypePaiement.PAIEMENT, true)));
+        }
+
+        Reservation premiere = lot.getFirst();
+        Utilisateur client = client(premiere);
+        Optional<Recurrence> abonnement = abonnementDe(premiere);
+        if (abonnement.isPresent()) {
+            LocalDate fin = abonnement.get().finAbonnement();
+            client.souscrireAbonnement(client.abonnementActif(fin) ? client.getDateFinAbonnement() : fin);
+            utilisateurs.sauvegarder(client);
+            BigDecimal total = recus.stream().map(Paiement::getMontant).reduce(BigDecimal.ZERO, BigDecimal::add);
+            publier(TypeEvenement.ABONNEMENT_PAYE, premiere, client, "Montant reçu : " + Format.montant(total)
+                    + ". Vous avez -20 % sur toutes vos réservations jusqu'au " + Format.date(fin) + ".");
+        } else {
+            publier(TypeEvenement.PAIEMENT_ENCAISSE, premiere, client, null);
+        }
+        return recus;
     }
 
     // ------------------------------------------------------------------ UC09 Annuler
@@ -245,6 +405,9 @@ public class ReservationService {
         Reservation reservation = trouver(reservationId);
         if (!acteur.estGerant() && reservation.getClientId() != acteur.getId()) {
             throw new RegleMetierException("UC09", "Vous ne pouvez annuler que vos propres réservations");
+        }
+        if (!acteur.estGerant() && abonnementDe(reservation).isPresent()) {
+            throw new RegleMetierException("UC11", "Les matchs d'un abonnement ne peuvent pas être annulés");
         }
         boolean etaitPayee = reservation.getStatut() == StatutReservation.PAYEE;
         LocalDateTime maintenant = maintenant();
@@ -378,9 +541,13 @@ public class ReservationService {
 
     /** Builder rempli avec la saisie du client et le prix calculé (Strategy + Decorator). */
     private Reservation.Builder preparer(Utilisateur client, DemandeReservation demande) {
+        return preparer(client, demande, client.politiqueTarifaire(demande.date()));
+    }
+
+    private Reservation.Builder preparer(Utilisateur client, DemandeReservation demande, PolitiqueTarifaire tarif) {
         Terrain terrain = terrain(demande.terrainId());
         Prestation prestation = calculateurPrix.calculer(terrain, demande.date(), demande.heureDebut(),
-                demande.duree(), demande.nbRaquettes(), demande.arbitre(), client.politiqueTarifaire(demande.date()));
+                demande.duree(), demande.nbRaquettes(), demande.arbitre(), tarif);
         return Reservation.builder(horloge)
                 .client(client)
                 .terrain(terrain)

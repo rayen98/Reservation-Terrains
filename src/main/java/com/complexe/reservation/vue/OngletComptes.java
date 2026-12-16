@@ -1,6 +1,7 @@
 package com.complexe.reservation.vue;
 
 import com.complexe.reservation.modele.Utilisateur;
+import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +61,8 @@ public final class OngletComptes extends Onglet {
         table.getColumns().add(Composants.colonne("Nom", Utilisateur::nomComplet));
         table.getColumns().add(Composants.colonne("E-mail", Utilisateur::getEmail));
         table.getColumns().add(Composants.colonne("Téléphone", Utilisateur::getTelephone));
-        table.getColumns().add(Composants.colonne("Profil", u -> u.estGerant() ? "-" : u.getProfil().getLibelle()));
+        table.getColumns().add(Composants.colonne("Profil", u -> u.estGerant() ? "-"
+                : u.profilEnVigueur(LocalDate.now()).getLibelle()));
         table.getColumns().add(Composants.colonne("Réservations",
                 u -> u.estGerant() ? "-" : nbReservations.getOrDefault(u.getId(), 0L)));
         table.getColumns().add(Composants.colonne("Absences", u -> u.estGerant() ? "-" : u.getNbAbsences()));

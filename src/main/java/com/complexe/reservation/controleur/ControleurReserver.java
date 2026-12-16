@@ -9,6 +9,7 @@ import com.complexe.reservation.modele.Utilisateur;
 import com.complexe.reservation.modele.exception.RegleMetierException;
 import com.complexe.reservation.modele.service.Creneau;
 import com.complexe.reservation.modele.service.DemandeReservation;
+import com.complexe.reservation.modele.service.ReservationService;
 import com.complexe.reservation.modele.service.ResultatRecurrence;
 import com.complexe.reservation.modele.tarif.option.Prestation;
 import com.complexe.reservation.modele.util.Format;
@@ -23,7 +24,7 @@ import java.util.stream.Collectors;
 
 /**
  * UC04 Réserver un créneau, UC05 prix, UC06 options, UC07 liste d'attente (scénario A1),
- * UC18 réservation récurrente. Le client choisit seulement la date, puis clique sur une heure d'un terrain ;
+ * UC18 réservation récurrente, UC11 abonnement. Le client choisit seulement la date, puis clique sur une heure d'un terrain ;
  * la durée est toujours de 90 minutes.
  */
 public final class ControleurReserver extends ControleurOnglet {
@@ -50,6 +51,7 @@ public final class ControleurReserver extends ControleurOnglet {
 
         lier(vue.boutonAttente(), this::inscrireEnAttente);
         lier(vue.boutonConfirmer(), this::confirmer);
+        lier(vue.boutonAbonner(), this::abonner);
     }
 
     /** À chaque affichage de l'onglet, les disponibilités sont rechargées (l'heure choisie est gardée). */
@@ -146,6 +148,22 @@ public final class ControleurReserver extends ControleurOnglet {
         vue.caseRecurrente().setSelected(false);
         vue.groupeCreneaux().selectToggle(null);
         chercher(); // l'heure réservée passe en rouge
+    }
+
+    /**
+     * UC11 : l'heure choisie, chaque semaine pendant 4 semaines, au tarif abonné. Les dates et le total sont
+     * montrés avant la confirmation ; le mois se paie d'avance au comptoir.
+     */
+    private void abonner() {
+        DemandeReservation demande = demande();
+        String resume = ReservationService.resumeAbonnement(app.reservations().devisAbonnement(utilisateur, demande));
+        if (Dialogues.confirmer("S'abonner pour un mois ?\n\n" + resume
+                + "\n\nLes matchs d'un abonnement ne peuvent être ni annulés ni modifiés.")) {
+            app.reservations().souscrireAbonnement(utilisateur, demande);
+            Dialogues.info("Abonnement réservé.\n\n" + resume);
+            vue.groupeCreneaux().selectToggle(null);
+            chercher(); // l'heure réservée passe en rouge
+        }
     }
 
     /** UC07 : inscription en liste d'attente quand tous les terrains du type sont pris à cette heure. */

@@ -43,11 +43,11 @@ en « Terrain Padel A » / « Terrain Padel B ». Chaque étape ne s'exécute qu
 | Écran | Cas d'utilisation |
 |---|---|
 | Accueil (visiteur) | UC03 : on choisit seulement la date (calendrier, ou ◀ / ▶ pour un jour avant / après) ; un bloc par terrain, heures de début en vert (libre), rouge (déjà réservé) ou gris (passé). Bouton « Découvrir nos tarifs » : tableau des prix d'un match et conditions point par point. Boutons UC01 Créer un compte, UC02 Se connecter |
-| Client > Réserver | UC04 : on choisit seulement la date (calendrier, ou ◀ / ▶ pour un jour avant / après, d'aujourd'hui à la limite de 14 jours) ; un bloc par terrain avec toutes ses heures de début, en vert (libre), rouge (réservé) ou gris (passé) ; un clic sur une heure choisit le terrain et l'heure, sans choix du type ni de la durée ; UC05 récapitulatif du prix ; UC06 nombre de raquettes (padel) ou arbitre (foot 5) ; UC07 liste d'attente si tous les terrains du type sont pris ; UC18 chaque semaine |
+| Client > Réserver | UC04 : on choisit seulement la date (calendrier, ou ◀ / ▶ pour un jour avant / après, d'aujourd'hui à la limite de 14 jours) ; un bloc par terrain avec toutes ses heures de début, en vert (libre), rouge (réservé) ou gris (passé) ; un clic sur une heure choisit le terrain et l'heure, sans choix du type ni de la durée ; UC05 récapitulatif du prix ; UC06 nombre de raquettes (padel) ou arbitre (foot 5) ; UC07 liste d'attente si tous les terrains du type sont pris ; UC18 chaque semaine ; UC11 bouton « M'abonner » (l'heure choisie, 4 semaines de suite, -20 %, dates et total montrés avant confirmation) |
 | Client > Mes réservations | UC10, RG15 modifier (fenêtre avec le nouveau prix), UC09 annuler (conditions affichées), suivi des listes d'attente |
-| Client > Mon compte | Modifier nom, prénom, e-mail, téléphone, profil (normal/étudiant) et mot de passe ; UC11 abonnement ; absences |
+| Client > Mon compte | Modifier nom, prénom, e-mail, téléphone, profil (normal/étudiant) et mot de passe ; état de l'abonnement (actif jusqu'au …, ou réservé et à payer) ; absences |
 | Client / Gérant > Notifications | UC17 journal des notifications |
-| Gérant > Planning | Boutons « À venir » (aujourd'hui et après) et « Historique » (jours passés, le plus récent en premier) ; les réservations dans un seul tableau, triées par date avec une séparation entre les jours ; on fait défiler ou on va à une date (tapée ou choisie dans le calendrier, bouton « Aujourd'hui ») ; UC08 encaisser, UC13 absence (réservation non payée), UC09 annuler au comptoir ; plus de bouton « arrivée » (voir UC12 automatisé) |
+| Gérant > Planning | Boutons « À venir » (aujourd'hui et après) et « Historique » (jours passés, le plus récent en premier) ; les réservations dans un seul tableau, triées par date avec une séparation entre les jours ; on fait défiler ou on va à une date (tapée ou choisie dans le calendrier, bouton « Aujourd'hui ») ; UC08 encaisser (pour un match d'abonnement, tout le mois d'un coup), UC13 absence (réservation non payée), UC09 annuler au comptoir ; plus de bouton « arrivée » (voir UC12 automatisé) |
 | Gérant > Remboursements | UC09 étape 5 : remboursement remis |
 | Gérant > Terrains et tarifs | UC14 terrains, UC15 prix de l'heure et des options |
 | Gérant > Tarifs saisonniers | UC19 |
@@ -150,8 +150,9 @@ classDiagram
         surEvenement(evenement)
     }
     class Recurrence {
-        jourSemaine, heureDebut, duree, dateDebut, dateFin
+        jourSemaine, heureDebut, duree, dateDebut, dateFin, abonnement
         dates() List~LocalDate~
+        finAbonnement() LocalDate
     }
     class Paiement {
         montant, datePaiement, type, remis
@@ -214,7 +215,16 @@ classDiagram
 - **Prix des options (RG05)** : un prix par terrain (`prix_option`). Au padel, c'est le prix d'UNE raquette : le client
   choisit le nombre de raquettes (0 à une par joueur), 4 raquettes à 5 DT = 20 DT (`OptionRaquettes`). Au foot 5,
   c'est le prix de l'arbitre pour le match.
-- **Abonnement expiré** : le client repasse au tarif normal.
+- **Abonnement (UC11)** : un match garanti par semaine pendant un mois. Le client choisit une heure libre dans
+  « Réserver » puis « M'abonner » : 4 matchs sont réservés d'un coup (même terrain, même jour, même heure, 4 semaines
+  de suite ; les semaines 2 à 4 dépassent la limite des 14 jours). Tout ou rien : si une seule semaine est prise,
+  l'abonnement est refusé. Les 4 matchs sont au tarif abonné (-20 %) et se paient d'avance, en une fois, au comptoir :
+  le gérant clique sur « Encaisser » sur n'importe lequel d'entre eux et tout le mois est encaissé (compté dans le
+  chiffre d'affaires). L'abonnement devient actif à ce moment-là, jusqu'à 4 semaines après le premier match :
+  toutes les autres réservations du client ont aussi -20 %. Le client ne peut ni annuler ni modifier un match
+  d'abonnement (le gérant peut l'annuler). Un abonnement à la fois : pour renouveler, le client choisit 4 nouveaux
+  matchs à partir du lendemain de la fin. Stockage : `recurrence.abonnement = TRUE`.
+- **Abonnement terminé** : le client repasse au tarif normal et peut de nouveau choisir le profil étudiant.
 - **Liste d'attente** : une inscription porte sur un type de terrain et un créneau exact (date, heure ; 90 min).
   `ListeAttenteService.traiterExpirations()` doit être appelé régulièrement (par exemple chaque minute par l'interface).
 - **Remboursement** : enregistré « à remettre » (`paiement.remis = false`), puis marqué remis par le gérant
@@ -243,10 +253,10 @@ classDiagram
 | `ReservationBuilderTest` | Builder, RG01, RG02, RG04, RG05, RG06 |
 | `EtatReservationTest` | State, RG07, RG08, RG09, RG15 |
 | `CalculPrixTest` | Strategy, Decorator, RG11, RG12, RG14 |
-| `ReservationServiceTest` | RG03, RG07, RG08, RG09, RG13, RG15, UC12 automatisé |
+| `ReservationServiceTest` | RG03, RG07, RG08, RG09, RG13, RG15, UC11 abonnement, UC12 automatisé |
 | `ListeAttenteServiceTest` | RG10, UC07 |
 | `ObserverTest` | Observer, UC17 |
-| `CompteServiceTest` | UC01, UC02, UC11, UC20, Mon compte (informations, mot de passe) |
+| `CompteServiceTest` | UC01, UC02, UC20, Mon compte (informations, mot de passe, profil après la fin d'un abonnement) |
 | `MysqlIntegrationTest` | repositories JDBC sur la vraie base (ignoré si MySQL est éteint) |
 | `InterfaceTest` | construit tous les écrans JavaFX, réserve en appuyant sur les boutons, refuse de modifier une réservation payée |
 

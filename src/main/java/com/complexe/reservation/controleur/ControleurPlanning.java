@@ -11,11 +11,13 @@ import com.complexe.reservation.vue.Onglet;
 import com.complexe.reservation.vue.OngletPlanning;
 import com.complexe.reservation.vue.OngletPlanning.Periode;
 import com.complexe.reservation.vue.Saisie;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Planning au comptoir : les réservations à venir (ou l'historique des jours passés) dans un seul tableau,
@@ -95,12 +97,21 @@ public final class ControleurPlanning extends ControleurOnglet {
         return Optional.ofNullable(r);
     }
 
-    /** UC08 : le montant détaillé est affiché avant validation. */
+    /**
+     * UC08 : le montant détaillé est affiché avant validation. Pour un match d'abonnement, c'est tout le mois
+     * qui est encaissé (UC11).
+     */
     private void encaisser() {
         selection().ifPresent(r -> {
-            String detail = "Terrain " + terrains.get(r.getTerrainId()) + ", " + r.getDuree() + " min"
-                    + (Onglet.options(r).equals("-") ? "" : " + " + Onglet.options(r).toLowerCase());
-            if (Dialogues.confirmer("Encaisser " + Format.montant(r.getPrixTotal()) + " en espèces de "
+            List<Reservation> lot = app.reservations().aEncaisser(utilisateur, r.getId());
+            BigDecimal total = lot.stream().map(Reservation::getPrixTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+            String detail = lot.size() > 1
+                    ? "Abonnement d'un mois : " + lot.size() + " matchs payés en une fois ("
+                            + lot.stream().map(m -> Format.date(m.getDate())).collect(Collectors.joining(", "))
+                            + "). L'abonnement devient actif."
+                    : "Terrain " + terrains.get(r.getTerrainId()) + ", " + r.getDuree() + " min"
+                            + (Onglet.options(r).equals("-") ? "" : " + " + Onglet.options(r).toLowerCase());
+            if (Dialogues.confirmer("Encaisser " + Format.montant(total) + " en espèces de "
                     + client(r).nomComplet() + " ?\n" + detail)) {
                 app.reservations().encaisser(utilisateur, r.getId());
                 Dialogues.info("Paiement enregistré. Le client reçoit une confirmation.");

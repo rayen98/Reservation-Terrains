@@ -18,6 +18,8 @@ public final class Messages {
                     + Format.montant(r.getPrixTotal())
                     + ", à régler sur place, en espèces, avant le début du match.";
             case RECURRENCE_CREEE -> "Votre réservation récurrente est enregistrée.";
+            case ABONNEMENT_RESERVE -> "Votre abonnement est réservé.";
+            case ABONNEMENT_PAYE -> "Paiement de votre abonnement reçu : votre abonnement est actif.";
             case PAIEMENT_ENCAISSE -> "Paiement de " + Format.montant(r.getPrixTotal()) + " reçu pour la réservation "
                     + decrire(r) + ". Bon match !";
             case RESERVATION_ANNULEE -> "Votre réservation " + decrire(r) + " est annulée.";
@@ -37,6 +39,7 @@ public final class Messages {
             case RESERVATION_ANNULEE -> "Réservation " + decrire(r) + " de " + client + " annulée.";
             case RESERVATION_MODIFIEE -> "Réservation " + decrire(r) + " modifiée par " + client + ".";
             case ABSENCE_DECLAREE -> "Absence de " + client + " pour la réservation " + decrire(r) + ".";
+            case ABONNEMENT_RESERVE -> "Nouvel abonnement de " + client + ", à encaisser avant le premier match.";
             default -> null;
         };
         return Optional.ofNullable(message).map(m -> ajouterDetail(m, e.detail()));
