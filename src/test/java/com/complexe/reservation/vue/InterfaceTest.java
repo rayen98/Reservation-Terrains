@@ -117,13 +117,18 @@ class InterfaceTest {
     }
 
     @Test
-    @DisplayName("Planning : changer de jour (flèches ou calendrier) affiche les réservations de ce jour")
-    void planningChangeDeJour() throws Exception {
-        LocalDate aujourdhui = LocalDate.now();
-        LocalDate demain = aujourdhui.plusDays(1);
-        int terrainId = app.terrains().lister().getFirst().getId();
-        app.reservations().reserver(client,
-                new DemandeReservation(terrainId, demain, LocalTime.of(18, 0), 90, 4, 0, false));
+    @DisplayName("Planning : toutes les réservations dans un seul tableau, par date ; aller à une date tapée")
+    void planningToutesLesReservations() throws Exception {
+        LocalDate demain = LocalDate.now().plusDays(1);
+        LocalDate dans3Jours = LocalDate.now().plusDays(3);
+        int padel = app.terrains().lister().getFirst().getId();
+        int foot = app.terrains().lister().getLast().getId();
+        app.reservations().reserver(client, new DemandeReservation(padel, dans3Jours, LocalTime.of(10, 30), 90, 4, 0,
+                false));
+        app.reservations().reserver(client, new DemandeReservation(foot, demain, LocalTime.of(18, 0), 90, 10, 0,
+                false));
+        app.reservations().reserver(client, new DemandeReservation(padel, demain, LocalTime.of(14, 0), 90, 4, 0,
+                false));
 
         surFx(() -> {
             TabPane onglets = (TabPane) new ControleurGerant(app, gerant).vue();
@@ -132,22 +137,36 @@ class InterfaceTest {
             onglets.layout();
             Tab planning = onglets.getTabs().getFirst();
             DatePicker jour = noeud(planning, DatePicker.class);
-            TableView<?> table = noeud(planning, TableView.class);
-            assertEquals(Saisie.date(aujourdhui).getConverter().toString(aujourdhui), jour.getEditor().getText());
+            @SuppressWarnings("unchecked")
+            TableView<com.complexe.reservation.modele.Reservation> table = noeud(planning, TableView.class);
 
-            bouton(planning, "▶").fire();
-            assertEquals(demain, jour.getValue());
-            assertEquals(1, table.getItems().size());
+            // Un seul tableau, trié par date puis heure, sans flèches jour par jour.
+            assertEquals(List.of(demain, demain, dans3Jours),
+                    table.getItems().stream().map(com.complexe.reservation.modele.Reservation::getDate).toList());
+            assertEquals(LocalTime.of(14, 0), table.getItems().getFirst().getHeureDebut());
+            assertTrue(noeuds(planning.getContent())
+                    .noneMatch(n -> n instanceof Button b && (b.getText().equals("▶") || b.getText().equals("◀"))));
 
-            bouton(planning, "◀").fire();
-            assertEquals(aujourdhui, jour.getValue());
+            // La date tapée au clavier puis « Aller » ; un jour sans réservation est signalé.
+            jour.getEditor().setText(Saisie.date(dans3Jours).getConverter().toString(dans3Jours));
+            bouton(planning, "Aller").fire();
+            assertEquals(dans3Jours, jour.getValue());
+            LocalDate apres = dans3Jours.plusDays(10);
+            jour.getEditor().setText(Saisie.date(apres).getConverter().toString(apres));
+            bouton(planning, "Aller").fire();
+            bouton(planning, "Aujourd'hui").fire();
+            assertEquals(LocalDate.now(), jour.getValue());
+
+            // « À venir » / « Historique » : le nombre de réservations est écrit sur chaque bouton.
+            bouton(planning, ToggleButton.class, "À venir (3)");
+            bouton(planning, ToggleButton.class, "Historique (0)").fire();
             assertEquals(0, table.getItems().size());
-
-            jour.setValue(demain); // choix dans le calendrier
-            assertEquals(demain, jour.getValue());
-            assertEquals(1, table.getItems().size());
+            bouton(planning, ToggleButton.class, "À venir (3)").fire();
+            assertEquals(3, table.getItems().size());
         });
         assertEquals(List.of(), erreurs);
+        assertEquals(1, infos.size(), infos.toString());
+        assertTrue(infos.getFirst().startsWith("Aucune réservation à partir du"), infos.toString());
     }
 
     @Test

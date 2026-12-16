@@ -47,7 +47,7 @@ en « Terrain Padel A » / « Terrain Padel B ». Chaque étape ne s'exécute qu
 | Client > Mes réservations | UC10, RG15 modifier (fenêtre avec le nouveau prix), UC09 annuler (conditions affichées), suivi des listes d'attente |
 | Client > Mon compte | Modifier nom, prénom, e-mail, téléphone, profil (normal/étudiant) et mot de passe ; UC11 abonnement ; absences |
 | Client / Gérant > Notifications | UC17 journal des notifications |
-| Gérant > Planning | UC08 encaisser, UC13 absence (réservation non payée), UC09 annuler au comptoir ; plus de bouton « arrivée » (voir UC12 automatisé) |
+| Gérant > Planning | Boutons « À venir » (aujourd'hui et après) et « Historique » (jours passés, le plus récent en premier) ; les réservations dans un seul tableau, triées par date avec une séparation entre les jours ; on fait défiler ou on va à une date (tapée ou choisie dans le calendrier, bouton « Aujourd'hui ») ; UC08 encaisser, UC13 absence (réservation non payée), UC09 annuler au comptoir ; plus de bouton « arrivée » (voir UC12 automatisé) |
 | Gérant > Remboursements | UC09 étape 5 : remboursement remis |
 | Gérant > Terrains et tarifs | UC14 terrains, UC15 prix de l'heure et des options |
 | Gérant > Tarifs saisonniers | UC19 |

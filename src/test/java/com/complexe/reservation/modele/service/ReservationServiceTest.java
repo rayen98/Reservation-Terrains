@@ -39,6 +39,28 @@ class ReservationServiceTest {
     }
 
     @Test
+    @DisplayName("Planning du gérant : aujourd'hui et après ; les jours passés vont dans l'historique")
+    void planningEtHistorique() {
+        LocalDate apresDemain = DEMAIN.plusDays(1);
+        Reservation hier = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(18, 0), 90);
+        Reservation hierMatin = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(10, 0), 90);
+        Reservation aujourdhuiSoir = ctx.reserverPadel(ctx.client, apresDemain, LocalTime.of(20, 0), 90);
+        Reservation aujourdhuiMatin = ctx.reserverPadel(ctx.client, apresDemain, LocalTime.of(8, 0), 90);
+        Reservation plusTard = ctx.reserverPadel(ctx.client, apresDemain.plusDays(5), LocalTime.of(12, 0), 90);
+        Reservation avantHier = ctx.reserverPadel(ctx.client, Contexte.MAINTENANT.toLocalDate(), LocalTime.of(20, 0),
+                90);
+
+        ctx.horloge.regler(apresDemain.atTime(12, 0)); // le match de 8 h est déjà joué, mais reste au planning du jour
+
+        assertEquals(List.of(aujourdhuiMatin.getId(), aujourdhuiSoir.getId(), plusTard.getId()),
+                service.planning(ctx.gerant).stream().map(Reservation::getId).toList());
+        assertEquals(List.of(hierMatin.getId(), hier.getId(), avantHier.getId()),
+                service.historique(ctx.gerant).stream().map(Reservation::getId).toList(),
+                "le jour le plus récent en premier, puis par heure");
+        assertEquals("UC02", refus(() -> service.historique(ctx.client)));
+    }
+
+    @Test
     @DisplayName("UC04 : la réservation est enregistrée en attente de paiement, au prix calculé")
     void reserverEnregistreLaReservation() {
         Reservation r = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(19, 0), 90);

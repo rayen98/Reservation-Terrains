@@ -335,11 +335,28 @@ public class ReservationService {
                 .collect(Collectors.groupingBy(Reservation::getClientId, Collectors.counting()));
     }
 
-    /** Planning du jour pour le gérant. */
-    public List<Reservation> planning(Utilisateur gerant, LocalDate date) {
+    /** Planning du gérant : les réservations d'aujourd'hui et des jours suivants, par date, heure puis terrain. */
+    public List<Reservation> planning(Utilisateur gerant) {
         Autorisation.exigerGerant(gerant);
-        return reservations.trouverEntre(date, date).stream()
+        LocalDate aujourdhui = maintenant().toLocalDate();
+        return reservations.trouverTous().stream()
+                .filter(r -> !r.getDate().isBefore(aujourdhui))
                 .sorted(Comparator.comparing(Reservation::debut).thenComparing(Reservation::getTerrainId))
+                .toList();
+    }
+
+    /**
+     * Historique du gérant : les réservations des jours passés, le jour le plus récent en premier
+     * (dans un même jour, par heure puis terrain).
+     */
+    public List<Reservation> historique(Utilisateur gerant) {
+        Autorisation.exigerGerant(gerant);
+        LocalDate aujourdhui = maintenant().toLocalDate();
+        return reservations.trouverTous().stream()
+                .filter(r -> r.getDate().isBefore(aujourdhui))
+                .sorted(Comparator.comparing(Reservation::getDate).reversed()
+                        .thenComparing(Reservation::getHeureDebut)
+                        .thenComparing(Reservation::getTerrainId))
                 .toList();
     }
 

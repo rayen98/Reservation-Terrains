@@ -9,14 +9,17 @@ import com.complexe.reservation.modele.util.Format;
 import com.complexe.reservation.vue.Dialogues;
 import com.complexe.reservation.vue.Onglet;
 import com.complexe.reservation.vue.OngletPlanning;
+import com.complexe.reservation.vue.OngletPlanning.Periode;
 import com.complexe.reservation.vue.Saisie;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 /**
- * Planning du jour au comptoir : UC08 Encaisser, UC13 Absence, UC09 Annuler (à la demande du client).
+ * Planning au comptoir : les réservations à venir (ou l'historique des jours passés) dans un seul tableau,
+ * par date ; le gérant va directement à une date. UC08 Encaisser, UC13 Absence, UC09 Annuler (à la demande du client).
  * L'arrivée n'est plus saisie : une réservation payée passe seule à « terminée » au début du match.
  */
 public final class ControleurPlanning extends ControleurOnglet {
@@ -29,34 +32,59 @@ public final class ControleurPlanning extends ControleurOnglet {
         super(vue, app, gerant);
         this.vue = vue;
 
+        // Date choisie dans le calendrier, ou tapée puis Entrée.
         vue.champJour().valueProperty().addListener((o, a, n) -> {
             if (n != null) {
-                Dialogues.executer(this::rafraichir);
+                Dialogues.executer(() -> allerAu(n));
             }
         });
-        lier(vue.boutonPrecedent(), () -> decaler(-1));
-        lier(vue.boutonAujourdhui(), () -> vue.champJour().setValue(LocalDate.now()));
-        lier(vue.boutonSuivant(), () -> decaler(1));
+        lier(vue.boutonAller(), this::allerAuJourSaisi);
+        lier(vue.boutonAujourdhui(), () -> changerJour(LocalDate.now()));
         lier(vue.boutonActualiser(), this::rafraichir);
         lier(vue.boutonEncaisser(), this::encaisser);
         lier(vue.boutonAbsence(), this::absence);
         lier(vue.boutonAnnuler(), this::annuler);
+        vue.surChangementPeriode(this::rafraichir);
     }
 
     @Override
     protected void rafraichir() {
         terrains = nomsTerrains();
         clients.clear();
-        vue.afficher(app.reservations().planning(utilisateur, Saisie.valeur(vue.champJour(), "Jour")),
-                terrains, this::client);
+        List<Reservation> aVenir = app.reservations().planning(utilisateur);
+        List<Reservation> historique = app.reservations().historique(utilisateur);
+        vue.afficherCompteurs(aVenir.size(), historique.size());
+        vue.afficher(vue.periode() == Periode.HISTORIQUE ? historique : aVenir, terrains, this::client);
     }
 
     private Utilisateur client(Reservation r) {
         return clients.computeIfAbsent(r.getClientId(), id -> app.comptes().trouver(id));
     }
 
-    private void decaler(int jours) {
-        vue.champJour().setValue(Saisie.valeur(vue.champJour(), "Jour").plusDays(jours));
+    /** Date tapée au clavier : la lire la met dans le champ, et si elle a changé, l'écouteur du champ y va déjà. */
+    private void allerAuJourSaisi() {
+        LocalDate avant = vue.champJour().getValue();
+        LocalDate date = Saisie.valeur(vue.champJour(), "Aller au");
+        if (date.equals(avant)) {
+            allerAu(date);
+        }
+    }
+
+    /** Met la date dans le champ ; si elle y était déjà, l'écouteur du champ ne réagit pas : on y va ici. */
+    private void changerJour(LocalDate date) {
+        if (date.equals(vue.champJour().getValue())) {
+            allerAu(date);
+        } else {
+            vue.champJour().setValue(date);
+        }
+    }
+
+    private void allerAu(LocalDate date) {
+        if (vue.allerAu(date).isEmpty()) {
+            Dialogues.info(vue.periode() == Periode.HISTORIQUE
+                    ? "Aucune réservation passée jusqu'au " + Format.date(date) + "."
+                    : "Aucune réservation à partir du " + Format.date(date) + ".");
+        }
     }
 
     private Optional<Reservation> selection() {

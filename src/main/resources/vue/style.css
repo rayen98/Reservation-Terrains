@@ -140,3 +140,35 @@
 .compte-suspendu .table-cell {
     -fx-text-fill: #b71c1c;
 }
+
+/* Gérant, onglet Planning : toutes les réservations, séparées par jour. */
+.table-row-cell.planning-jour-pair {
+    -fx-background: -fx-control-inner-background;
+}
+
+.table-row-cell.planning-jour-impair {
+    -fx-background: #eaf1f8;
+}
+
+.table-row-cell.planning-jour-pair:selected, .table-row-cell.planning-jour-impair:selected {
+    -fx-background: -fx-selection-bar-non-focused;
+}
+
+.table-view:focused .table-row-cell.planning-jour-pair:selected,
+.table-view:focused .table-row-cell.planning-jour-impair:selected {
+    -fx-background: -fx-selection-bar;
+}
+
+.table-row-cell.planning-debut-jour {
+    -fx-border-color: #1f4e79 transparent transparent transparent;
+    -fx-border-width: 2 0 0 0;
+}
+
+.table-cell.colonne-jour {
+    -fx-font-weight: bold;
+    -fx-text-fill: #1f4e79;
+}
+
+.table-view:focused .table-row-cell:selected .table-cell.colonne-jour {
+    -fx-text-fill: white;
+}
