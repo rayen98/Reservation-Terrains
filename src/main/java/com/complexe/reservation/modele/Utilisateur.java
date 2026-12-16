@@ -80,6 +80,23 @@ public class Utilisateur {
         nbAbsences = 0;
     }
 
+    /** Mon compte : le client met à jour ses informations (déjà vérifiées par CompteService). */
+    public void modifierInformations(String nom, String prenom, String email, String telephone) {
+        this.nom = nom;
+        this.prenom = prenom;
+        this.email = email;
+        this.telephone = telephone;
+    }
+
+    public void changerMotDePasse(String nouveauHash) {
+        this.motDePasseHash = nouveauHash;
+    }
+
+    /** RG12 : le client passe de normal à étudiant (ou l'inverse) ; un seul profil à la fois. */
+    public void changerProfil(Profil nouveauProfil) {
+        this.profil = nouveauProfil;
+    }
+
     public String nomComplet() {
         return prenom + " " + nom;
     }

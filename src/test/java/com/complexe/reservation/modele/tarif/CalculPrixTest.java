@@ -34,7 +34,7 @@ class CalculPrixTest {
     private final CalculateurPrix calculateur = new CalculateurPrix(ctx.app.depots().tarifsSaisonniers());
 
     private BigDecimal prixPadel(LocalDate date, LocalTime heure, int duree, PolitiqueTarifaire politique) {
-        return calculateur.calculer(ctx.padel, date, heure, duree, false, false, politique).prix();
+        return calculateur.calculer(ctx.padel, date, heure, duree, 0, false, politique).prix();
     }
 
     @Test
@@ -46,28 +46,27 @@ class CalculPrixTest {
     }
 
     @Test
-    @DisplayName("RG11 : +25 % en heures pleines, prix au prorata de la durée")
+    @DisplayName("RG11 : match de 90 min = 1,5 x le prix de l'heure, +25 % en heures pleines")
     void rg11Majoration() {
-        assertMontant("40.00", prixPadel(MARDI, CREUSE, 60, new TarifNormal()));
         assertMontant("60.00", prixPadel(MARDI, CREUSE, 90, new TarifNormal()));
-        assertMontant("50.00", prixPadel(MARDI, PLEINE, 60, new TarifNormal()));
-        assertMontant("50.00", prixPadel(SAMEDI, CREUSE, 60, new TarifNormal()));
+        assertMontant("75.00", prixPadel(MARDI, PLEINE, 90, new TarifNormal()));
+        assertMontant("75.00", prixPadel(SAMEDI, CREUSE, 90, new TarifNormal()));
     }
 
     @Test
     @DisplayName("Strategy / RG11 : abonné -20 %, étudiant -10 % en heures creuses uniquement")
     void strategyRemisesParProfil() {
-        assertMontant("32.00", prixPadel(MARDI, CREUSE, 60, new TarifAbonne()));
-        assertMontant("40.00", prixPadel(MARDI, PLEINE, 60, new TarifAbonne()));
-        assertMontant("36.00", prixPadel(MARDI, CREUSE, 60, new TarifEtudiant()));
-        assertMontant("50.00", prixPadel(MARDI, PLEINE, 60, new TarifEtudiant()));
+        assertMontant("48.00", prixPadel(MARDI, CREUSE, 90, new TarifAbonne()));
+        assertMontant("60.00", prixPadel(MARDI, PLEINE, 90, new TarifAbonne()));
+        assertMontant("54.00", prixPadel(MARDI, CREUSE, 90, new TarifEtudiant()));
+        assertMontant("75.00", prixPadel(MARDI, PLEINE, 90, new TarifEtudiant()));
     }
 
     @Test
     @DisplayName("Strategy : une nouvelle offre s'ajoute sans modifier le calcul existant")
     void strategyNouvelleOffre() {
         PolitiqueTarifaire moitiePrix = (prix, heurePleine) -> prix.divide(BigDecimal.TWO, 2, RoundingMode.HALF_UP);
-        assertMontant("20.00", prixPadel(MARDI, CREUSE, 60, moitiePrix));
+        assertMontant("30.00", prixPadel(MARDI, CREUSE, 90, moitiePrix));
     }
 
     @Test
@@ -89,28 +88,28 @@ class CalculPrixTest {
     @Test
     @DisplayName("Decorator : chaque option enveloppe la prestation et ajoute son prix")
     void decoratorOptions() {
-        Prestation padel = calculateur.calculer(ctx.padel, MARDI, CREUSE, 60, true, false, new TarifNormal());
+        Prestation padel = calculateur.calculer(ctx.padel, MARDI, CREUSE, 90, 4, false, new TarifNormal());
         assertInstanceOf(OptionRaquettes.class, padel);
-        assertMontant("45.00", padel.prix());
-        assertTrue(padel.description().contains("Location de raquettes"), padel.description());
+        assertMontant("80.00", padel.prix()); // 60 + 4 raquettes x 5 DT
+        assertTrue(padel.description().contains("Location de 4 raquettes : 20"), padel.description());
 
-        Prestation foot = calculateur.calculer(ctx.foot, MARDI, CREUSE, 60, false, true, new TarifNormal());
-        assertMontant("100.00", foot.prix());
+        Prestation foot = calculateur.calculer(ctx.foot, MARDI, CREUSE, 90, 0, true, new TarifNormal());
+        assertMontant("140.00", foot.prix()); // 120 + arbitre 20 DT
     }
 
     @Test
     @DisplayName("Decorator : les options se combinent librement")
     void decoratorCombinaison() {
         Prestation p = new OptionArbitre(new OptionRaquettes(new PrestationTerrain("Terrain", BigDecimal.TEN),
-                new BigDecimal("5")), new BigDecimal("20"));
-        assertMontant("35.00", p.prix());
+                new BigDecimal("5"), 2), new BigDecimal("20"));
+        assertMontant("40.00", p.prix());
     }
 
     @Test
     @DisplayName("Les remises ne portent pas sur les options")
     void remiseSansLesOptions() {
-        Prestation p = calculateur.calculer(ctx.padel, MARDI, CREUSE, 60, true, false, new TarifAbonne());
-        assertMontant("37.00", p.prix()); // 40 x 0,8 + 5
+        Prestation p = calculateur.calculer(ctx.padel, MARDI, CREUSE, 90, 4, false, new TarifAbonne());
+        assertMontant("68.00", p.prix()); // 60 x 0,8 + 4 x 5
     }
 
     @Test
@@ -119,9 +118,9 @@ class CalculPrixTest {
         ctx.app.tarifs().ajouterTarifSaisonnier(ctx.gerant, "Ramadan", LocalDate.of(2026, 3, 1),
                 LocalDate.of(2026, 3, 31), new BigDecimal("10"));
 
-        assertMontant("44.00", prixPadel(MARDI, CREUSE, 60, new TarifNormal()));
-        assertMontant("44.00", prixPadel(MARDI, PLEINE, 60, new TarifAbonne())); // 40 x 1,25 x 1,1 x 0,8
-        assertMontant("40.00", prixPadel(LocalDate.of(2026, 4, 7), CREUSE, 60, new TarifNormal()));
+        assertMontant("66.00", prixPadel(MARDI, CREUSE, 90, new TarifNormal()));
+        assertMontant("66.00", prixPadel(MARDI, PLEINE, 90, new TarifAbonne())); // 60 x 1,25 x 1,1 x 0,8
+        assertMontant("60.00", prixPadel(LocalDate.of(2026, 4, 7), CREUSE, 90, new TarifNormal()));
     }
 
     @Test

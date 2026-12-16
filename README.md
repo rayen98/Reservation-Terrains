@@ -8,7 +8,7 @@ Mini-projet POO Avancée & Design Patterns : application de réservation pour un
 Prérequis : JDK 25, Maven 3.9+, XAMPP (MySQL/MariaDB démarré).
 
 ```bash
-# 1. Créer la base (supprime et recrée les tables)
+# 1. Créer la base (UNIQUEMENT la première fois : supprime et recrée les tables)
 C:\xampp\mysql\bin\mysql.exe -u root < database/schema.sql
 C:\xampp\mysql\bin\mysql.exe -u root < database/donnees.sql
 
@@ -24,6 +24,10 @@ mvn compile exec:java
 
 Dans VS Code, on peut aussi lancer directement la classe `com.complexe.reservation.Lanceur`.
 
+**Base déjà installée** : inutile de réimporter `schema.sql` (cela effacerait les données). Au démarrage,
+`MiseAJourBase` ajoute ce qui manque (colonne `reservation.nb_raquettes`) et renomme « Padel 1 » / « Padel 2 »
+en « Terrain Padel A » / « Terrain Padel B ». Chaque étape ne s'exécute qu'une fois.
+
 **Compte gérant** créé automatiquement au premier démarrage : `gerant@gmail.com` / `gerant123`
 (à changer avant toute utilisation réelle). Les clients créent leur compte depuis l'écran d'accueil.
 
@@ -38,11 +42,11 @@ Dans VS Code, on peut aussi lancer directement la classe `com.complexe.reservati
 
 | Écran | Cas d'utilisation |
 |---|---|
-| Accueil (visiteur) | UC03 disponibilités et tarifs ; boutons UC01 Créer un compte, UC02 Se connecter |
-| Client > Réserver | UC04, UC05 (récapitulatif du prix), UC06 options, UC07 liste d'attente si complet, UC18 chaque semaine |
+| Accueil (visiteur) | UC03 : on choisit seulement la date ; un bloc par terrain, heures de début en vert (libre), rouge (déjà réservé) ou gris (passé). Bouton « Découvrir nos tarifs » : tableau des prix d'un match et conditions point par point. Boutons UC01 Créer un compte, UC02 Se connecter |
+| Client > Réserver | UC04 : date + heure (8 h à 21 h 30), tous les terrains en vert (libre) ou rouge (réservé), sans choix du type ni de la durée ; UC05 récapitulatif du prix ; UC06 nombre de raquettes (padel) ou arbitre (foot 5) ; UC07 liste d'attente si tous les terrains du type sont pris ; UC18 chaque semaine |
 | Client > Mes réservations | UC10, RG15 modifier (fenêtre avec le nouveau prix), UC09 annuler (conditions affichées), suivi des listes d'attente |
-| Client > Mon compte | UC11 abonnement, profil et absences |
-| Client / Gérant > Messages | UC17 journal des messages |
+| Client > Mon compte | Modifier nom, prénom, e-mail, téléphone, profil (normal/étudiant) et mot de passe ; UC11 abonnement ; absences |
+| Client / Gérant > Notifications | UC17 journal des notifications |
 | Gérant > Planning | UC08 encaisser, UC13 absence (réservation non payée), UC09 annuler au comptoir ; plus de bouton « arrivée » (voir UC12 automatisé) |
 | Gérant > Remboursements | UC09 étape 5 : remboursement remis |
 | Gérant > Terrains et tarifs | UC14 terrains, UC15 prix de l'heure et des options |
@@ -51,7 +55,7 @@ Dans VS Code, on peut aussi lancer directement la classe `com.complexe.reservati
 | Gérant > Statistiques | UC16 |
 
 Toutes les actions passent par `Dialogues.executer` : une règle non respectée affiche son message
-(ENF06) et une saisie invalide est redemandée sans fermer l'application (ENF07). Les heures et durées se
+(ENF06) et une saisie invalide est redemandée sans fermer l'application (ENF07). Les heures et nombres se
 choisissent dans des listes, ce qui empêche les valeurs impossibles. Au démarrage puis chaque minute, l'interface appelle
 `terminerMatchsCommences()` (une réservation payée passe à « terminée » au début du match, UC12 automatisé)
 et `traiterExpirations()` pour faire avancer les listes d'attente (RG10).
@@ -201,20 +205,25 @@ classDiagram
 
 ## Choix d'interprétation des règles
 
+- **Durée d'un match (RG01)** : 90 minutes, toujours (`Reservation.DUREE_MATCH`). Le prix d'un match vaut donc
+  1,5 × le prix de l'heure du terrain (padel 40 DT/h → 60 DT ; foot 5 80 DT/h → 120 DT, en heures creuses).
+- **Joueurs (RG04)** : padel de 2 à 4 joueurs ; foot 5 exactement 10 joueurs (`TypeTerrain.joueursMin` / `capaciteMax`).
 - **Ordre du calcul du prix** (RG11, RG14) : prix horaire × durée, puis +25 % en heures pleines, puis tarif
   saisonnier, puis remise du profil, puis options. Les remises ne s'appliquent pas aux options.
 - **Heures pleines** : un créneau est en heures pleines s'il commence à 18 h ou après en semaine, ou le week-end.
-- **Prix des options** : un prix par terrain (`prix_option`), raquettes au padel et arbitre au foot 5, fixe par réservation.
+- **Prix des options (RG05)** : un prix par terrain (`prix_option`). Au padel, c'est le prix d'UNE raquette : le client
+  choisit le nombre de raquettes (0 à une par joueur), 4 raquettes à 5 DT = 20 DT (`OptionRaquettes`). Au foot 5,
+  c'est le prix de l'arbitre pour le match.
 - **Abonnement expiré** : le client repasse au tarif normal.
-- **Liste d'attente** : une inscription porte sur un type de terrain et un créneau exact (date, heure, durée).
+- **Liste d'attente** : une inscription porte sur un type de terrain et un créneau exact (date, heure ; 90 min).
   `ListeAttenteService.traiterExpirations()` doit être appelé régulièrement (par exemple chaque minute par l'interface).
 - **Remboursement** : enregistré « à remettre » (`paiement.remis = false`), puis marqué remis par le gérant
   (colonne `remis` ajoutée au diagramme du cahier des charges).
-- **Journal des messages** : table `notification` ajoutée ; `utilisateur_id` nul = message pour les gérants.
+- **Notifications** : table `notification` ajoutée ; `utilisateur_id` nul = notification pour les gérants.
 - **Récurrence** : le jour de la semaine est celui de la première date ; la 1re occurrence respecte la limite des 14 jours.
 - **Fin du match (UC12 automatisé)** : le gérant n'enregistre plus l'arrivée. Une réservation payée passe à
   « terminée » dès l'heure de début du match. L'absence (RG09) ne concerne donc plus que les réservations non payées.
-- **Modification (RG15)** : le client modifie date, heure, durée, terrain (du même type), joueurs et option d'une
+- **Modification (RG15)** : le client modifie date, heure, terrain (du même type), joueurs et options d'une
   réservation non payée, avant le début du match. Toutes les règles d'une nouvelle réservation sont revérifiées
   (RG03 sans compter la réservation elle-même), le prix est recalculé et la réservation garde son numéro.
   Une réservation payée ne se modifie plus : le client peut l'annuler (remboursement à 100 %).
@@ -237,7 +246,7 @@ classDiagram
 | `ReservationServiceTest` | RG03, RG07, RG08, RG09, RG13, RG15, UC12 automatisé |
 | `ListeAttenteServiceTest` | RG10, UC07 |
 | `ObserverTest` | Observer, UC17 |
-| `CompteServiceTest` | UC01, UC02, UC11, UC20 |
+| `CompteServiceTest` | UC01, UC02, UC11, UC20, Mon compte (informations, mot de passe) |
 | `MysqlIntegrationTest` | repositories JDBC sur la vraie base (ignoré si MySQL est éteint) |
 | `InterfaceTest` | construit tous les écrans JavaFX, réserve en appuyant sur les boutons, refuse de modifier une réservation payée |
 

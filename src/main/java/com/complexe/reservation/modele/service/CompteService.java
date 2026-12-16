@@ -51,6 +51,63 @@ public class CompteService {
                 profilChoisi, null, 0, false));
     }
 
+    /**
+     * Mon compte : le client modifie son nom, son prénom, son e-mail, son téléphone et son profil
+     * (normal ou étudiant ; un abonné garde son abonnement). L'e-mail doit rester unique.
+     * Le compte de la session est mis à jour lui aussi.
+     */
+    public Utilisateur modifierInformations(Utilisateur connecte, String nom, String prenom, String email,
+                                           String telephone, Profil profil) {
+        Autorisation.exigerConnecte(connecte);
+        if (estVide(nom) || estVide(prenom)) {
+            throw new RegleMetierException("COMPTE", "Le nom et le prénom sont obligatoires");
+        }
+        String emailNormalise = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        if (!EMAIL.matcher(emailNormalise).matches()) {
+            throw new RegleMetierException("COMPTE", "Adresse e-mail invalide");
+        }
+        boolean emailPris = utilisateurs.trouverParEmail(emailNormalise)
+                .filter(u -> !u.getId().equals(connecte.getId())).isPresent();
+        if (emailPris) {
+            throw new RegleMetierException("COMPTE", "Un autre compte utilise déjà cette adresse e-mail");
+        }
+        Utilisateur compte = trouver(connecte.getId());
+        Profil nouveauProfil = compte.getProfil();
+        if (profil != null && profil != compte.getProfil()) {
+            if (compte.estGerant() || profil == Profil.ABONNE || compte.getProfil() == Profil.ABONNE) {
+                throw new RegleMetierException("RG12", "Le profil abonné s'obtient en souscrivant un abonnement "
+                        + "et se garde jusqu'à sa fin");
+            }
+            nouveauProfil = profil;
+        }
+        String tel = estVide(telephone) ? null : telephone.trim();
+        for (Utilisateur u : List.of(compte, connecte)) {
+            u.modifierInformations(nom.trim(), prenom.trim(), emailNormalise, tel);
+            u.changerProfil(nouveauProfil);
+        }
+        return utilisateurs.sauvegarder(compte);
+    }
+
+    /** Mon compte : changement du mot de passe, après vérification de l'ancien. */
+    public Utilisateur changerMotDePasse(Utilisateur connecte, String ancien, String nouveau, String confirmation) {
+        Autorisation.exigerConnecte(connecte);
+        Utilisateur compte = trouver(connecte.getId());
+        if (ancien == null || !MotDePasse.verifier(ancien, compte.getMotDePasseHash())) {
+            throw new RegleMetierException("COMPTE", "Le mot de passe actuel est incorrect");
+        }
+        if (nouveau == null || nouveau.length() < LONGUEUR_MIN_MOT_DE_PASSE) {
+            throw new RegleMetierException("COMPTE",
+                    "Le nouveau mot de passe doit contenir au moins " + LONGUEUR_MIN_MOT_DE_PASSE + " caractères");
+        }
+        if (!nouveau.equals(confirmation)) {
+            throw new RegleMetierException("COMPTE", "Les deux nouveaux mots de passe ne sont pas identiques");
+        }
+        String hash = MotDePasse.hacher(nouveau);
+        compte.changerMotDePasse(hash);
+        connecte.changerMotDePasse(hash);
+        return utilisateurs.sauvegarder(compte);
+    }
+
     /** UC02 : renvoie l'utilisateur connecté, ou refuse sans préciser lequel des deux champs est faux. */
     public Utilisateur seConnecter(String email, String motDePasse) {
         String emailNormalise = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);

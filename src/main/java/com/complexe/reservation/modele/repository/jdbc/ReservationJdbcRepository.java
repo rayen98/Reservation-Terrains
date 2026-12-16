@@ -26,8 +26,8 @@ public class ReservationJdbcRepository extends JdbcBase<Reservation> implements 
     public Reservation sauvegarder(Reservation r) {
         if (r.getId() == null) {
             r.setId(inserer("INSERT INTO reservation (client_id, terrain_id, recurrence_id, date_reservation, "
-                    + "heure_debut, duree, nb_joueurs, avec_raquettes, avec_arbitre, etat, prix_total, date_creation) "
-                    + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", ps -> {
+                    + "heure_debut, duree, nb_joueurs, nb_raquettes, avec_raquettes, avec_arbitre, etat, prix_total, "
+                    + "date_creation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", ps -> {
                 ps.setInt(1, r.getClientId());
                 ps.setInt(2, r.getTerrainId());
                 entierOuNull(ps, 3, r.getRecurrenceId());
@@ -35,27 +35,30 @@ public class ReservationJdbcRepository extends JdbcBase<Reservation> implements 
                 ps.setObject(5, r.getHeureDebut());
                 ps.setInt(6, r.getDuree());
                 ps.setInt(7, r.getNbJoueurs());
-                ps.setBoolean(8, r.isAvecRaquettes());
-                ps.setBoolean(9, r.isAvecArbitre());
-                ps.setString(10, r.getStatut().name());
-                ps.setBigDecimal(11, r.getPrixTotal());
-                ps.setObject(12, r.getDateCreation());
+                ps.setInt(8, r.getNbRaquettes());
+                ps.setBoolean(9, r.isAvecRaquettes());
+                ps.setBoolean(10, r.isAvecArbitre());
+                ps.setString(11, r.getStatut().name());
+                ps.setBigDecimal(12, r.getPrixTotal());
+                ps.setObject(13, r.getDateCreation());
             }));
         } else {
             // Changement d'état (pattern State) ou modification par le client (RG15).
             executer("UPDATE reservation SET terrain_id = ?, date_reservation = ?, heure_debut = ?, duree = ?, "
-                    + "nb_joueurs = ?, avec_raquettes = ?, avec_arbitre = ?, etat = ?, prix_total = ? WHERE id = ?",
+                    + "nb_joueurs = ?, nb_raquettes = ?, avec_raquettes = ?, avec_arbitre = ?, etat = ?, prix_total = ? "
+                    + "WHERE id = ?",
                     ps -> {
                         ps.setInt(1, r.getTerrainId());
                         ps.setObject(2, r.getDate());
                         ps.setObject(3, r.getHeureDebut());
                         ps.setInt(4, r.getDuree());
                         ps.setInt(5, r.getNbJoueurs());
-                        ps.setBoolean(6, r.isAvecRaquettes());
-                        ps.setBoolean(7, r.isAvecArbitre());
-                        ps.setString(8, r.getStatut().name());
-                        ps.setBigDecimal(9, r.getPrixTotal());
-                        ps.setInt(10, r.getId());
+                        ps.setInt(6, r.getNbRaquettes());
+                        ps.setBoolean(7, r.isAvecRaquettes());
+                        ps.setBoolean(8, r.isAvecArbitre());
+                        ps.setString(9, r.getStatut().name());
+                        ps.setBigDecimal(10, r.getPrixTotal());
+                        ps.setInt(11, r.getId());
                     });
         }
         return r;
@@ -66,7 +69,7 @@ public class ReservationJdbcRepository extends JdbcBase<Reservation> implements 
         return Reservation.reconstituer(rs.getInt("id"), rs.getInt("client_id"), rs.getInt("terrain_id"),
                 TypeTerrain.valueOf(rs.getString("type_terrain")),
                 rs.getObject("date_reservation", LocalDate.class), rs.getObject("heure_debut", LocalTime.class),
-                rs.getInt("duree"), rs.getInt("nb_joueurs"), rs.getBoolean("avec_raquettes"),
+                rs.getInt("duree"), rs.getInt("nb_joueurs"), rs.getInt("nb_raquettes"),
                 rs.getBoolean("avec_arbitre"), StatutReservation.valueOf(rs.getString("etat")),
                 rs.getBigDecimal("prix_total"), rs.getObject("date_creation", LocalDateTime.class),
                 entierOuNull(rs, "recurrence_id"));

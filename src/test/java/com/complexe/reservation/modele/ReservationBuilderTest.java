@@ -22,7 +22,8 @@ class ReservationBuilderTest {
         return Reservation.builder(ctx.horloge)
                 .client(ctx.client)
                 .terrain(ctx.padel)
-                .creneau(Contexte.DEMAIN, LocalTime.of(10, 0), 60)
+                .creneau(Contexte.DEMAIN, LocalTime.of(10, 0), 90)
+                .joueurs(4)
                 .prix(new BigDecimal("40"));
     }
 
@@ -34,11 +35,12 @@ class ReservationBuilderTest {
     @Test
     @DisplayName("Builder : options ajoutées une par une, réservation créée en attente de paiement")
     void builderCreeUneReservationValide() {
-        Reservation r = padelDemain().joueurs(4).avecRaquettes(true).build();
+        Reservation r = padelDemain().joueurs(4).raquettes(3).build();
 
         assertEquals(StatutReservation.EN_ATTENTE_PAIEMENT, r.getStatut());
         assertEquals(4, r.getNbJoueurs());
         assertTrue(r.isAvecRaquettes());
+        assertEquals(3, r.getNbRaquettes());
         assertEquals(ctx.client.getId(), r.getClientId());
         assertEquals(Contexte.MAINTENANT, r.getDateCreation());
     }
@@ -47,23 +49,24 @@ class ReservationBuilderTest {
     @DisplayName("Builder : un champ obligatoire manquant empêche la création")
     void builderRefuseUneReservationIncomplete() {
         assertRefus("UC04", () -> Reservation.builder(ctx.horloge).terrain(ctx.padel)
-                .creneau(Contexte.DEMAIN, LocalTime.of(10, 0), 60).prix(BigDecimal.TEN).build());
+                .creneau(Contexte.DEMAIN, LocalTime.of(10, 0), 90).prix(BigDecimal.TEN).build());
         assertRefus("UC04", () -> Reservation.builder(ctx.horloge).client(ctx.client).terrain(ctx.padel)
                 .prix(BigDecimal.TEN).build());
     }
 
     @Test
-    @DisplayName("RG01 : un créneau dure 60 ou 90 min et commence à l'heure ou à la demi-heure")
+    @DisplayName("RG01 : un match dure 90 min et commence à l'heure ou à la demi-heure")
     void rg01DureeEtHeureDeDebut() {
         assertRefus("RG01", () -> padelDemain().creneau(Contexte.DEMAIN, LocalTime.of(10, 0), 45).build());
-        assertRefus("RG01", () -> padelDemain().creneau(Contexte.DEMAIN, LocalTime.of(10, 15), 60).build());
+        assertRefus("RG01", () -> padelDemain().creneau(Contexte.DEMAIN, LocalTime.of(10, 0), 60).build());
+        assertRefus("RG01", () -> padelDemain().creneau(Contexte.DEMAIN, LocalTime.of(10, 15), 90).build());
         assertDoesNotThrow(() -> padelDemain().creneau(Contexte.DEMAIN, LocalTime.of(10, 30), 90).build());
     }
 
     @Test
     @DisplayName("RG02 : le créneau commence et finit dans les horaires d'ouverture")
     void rg02HorairesDOuverture() {
-        assertRefus("RG02", () -> padelDemain().creneau(Contexte.DEMAIN, LocalTime.of(7, 30), 60).build());
+        assertRefus("RG02", () -> padelDemain().creneau(Contexte.DEMAIN, LocalTime.of(7, 30), 90).build());
         assertRefus("RG02", () -> padelDemain().creneau(Contexte.DEMAIN, LocalTime.of(22, 30), 90).build());
         assertDoesNotThrow(() -> padelDemain().creneau(Contexte.DEMAIN, LocalTime.of(21, 30), 90).build());
 
@@ -72,33 +75,38 @@ class ReservationBuilderTest {
     }
 
     @Test
-    @DisplayName("RG04 : 4 joueurs maximum au padel, 10 au foot 5")
-    void rg04Capacite() {
+    @DisplayName("RG04 : padel de 2 à 4 joueurs, foot 5 exactement 10 joueurs")
+    void rg04NombreDeJoueurs() {
         RegleMetierException e = assertThrows(RegleMetierException.class, () -> padelDemain().joueurs(5).build());
         assertEquals("RG04", e.getRegle());
-        assertTrue(e.getMessage().startsWith("Trop de joueurs pour ce terrain"), e.getMessage());
+        assertTrue(e.getMessage().contains("2 à 4 joueurs"), e.getMessage());
+        assertRefus("RG04", () -> padelDemain().joueurs(1).build());
+        assertDoesNotThrow(() -> padelDemain().joueurs(2).build());
 
         assertDoesNotThrow(() -> padelDemain().terrain(ctx.foot).joueurs(10).build());
+        assertRefus("RG04", () -> padelDemain().terrain(ctx.foot).joueurs(9).build());
         assertRefus("RG04", () -> padelDemain().terrain(ctx.foot).joueurs(11).build());
-        assertRefus("RG04", () -> padelDemain().joueurs(0).build());
     }
 
     @Test
-    @DisplayName("RG05 : raquettes uniquement au padel, arbitre uniquement au foot 5")
+    @DisplayName("RG05 : raquettes au padel seulement (une par joueur au plus), arbitre au foot 5 seulement")
     void rg05OptionsCompatibles() {
-        assertRefus("RG05", () -> padelDemain().terrain(ctx.foot).avecRaquettes(true).build());
+        assertRefus("RG05", () -> padelDemain().terrain(ctx.foot).joueurs(10).raquettes(2).build());
         assertRefus("RG05", () -> padelDemain().avecArbitre(true).build());
-        assertDoesNotThrow(() -> padelDemain().terrain(ctx.foot).avecArbitre(true).build());
+        assertRefus("RG05", () -> padelDemain().joueurs(2).raquettes(3).build());
+        assertRefus("RG05", () -> padelDemain().raquettes(-1).build());
+        assertDoesNotThrow(() -> padelDemain().joueurs(4).raquettes(4).build());
+        assertDoesNotThrow(() -> padelDemain().terrain(ctx.foot).joueurs(10).avecArbitre(true).build());
     }
 
     @Test
     @DisplayName("RG06 : créneau futur, au plus 14 jours à l'avance")
     void rg06CreneauFuturEt14Jours() {
-        assertRefus("RG06", () -> padelDemain().creneau(Contexte.MAINTENANT.toLocalDate(), LocalTime.of(8, 0), 60)
+        assertRefus("RG06", () -> padelDemain().creneau(Contexte.MAINTENANT.toLocalDate(), LocalTime.of(8, 0), 90)
                 .build());
         assertRefus("RG06", () -> padelDemain().creneau(Contexte.MAINTENANT.toLocalDate().plusDays(15),
-                LocalTime.of(10, 0), 60).build());
+                LocalTime.of(10, 0), 90).build());
         assertDoesNotThrow(() -> padelDemain().creneau(Contexte.MAINTENANT.toLocalDate().plusDays(14),
-                LocalTime.of(10, 0), 60).build());
+                LocalTime.of(10, 0), 90).build());
     }
 }

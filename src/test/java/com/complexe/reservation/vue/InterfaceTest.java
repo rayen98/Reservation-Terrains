@@ -28,11 +28,14 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
+import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -75,7 +78,7 @@ class InterfaceTest {
         app = Application.enMemoire(new EnvoyeurEmailMemoire(), Clock.systemDefaultZone());
         gerant = app.comptes().creerGerantSiAbsent("Admin", "Gérant", "gerant@gmail.com", "admin123");
         client = app.comptes().creerCompte("Ben Ali", "Sami", "sami@test.tn", null, "secret", Profil.NORMAL);
-        app.terrains().ajouter(gerant, "Padel 1", TypeTerrain.PADEL, LocalTime.of(8, 0), LocalTime.of(23, 0),
+        app.terrains().ajouter(gerant, "Terrain Padel A", TypeTerrain.PADEL, LocalTime.of(8, 0), LocalTime.of(23, 0),
                 new BigDecimal("40"), new BigDecimal("5"));
         app.terrains().ajouter(gerant, "Foot 5 A", TypeTerrain.FOOT5, LocalTime.of(8, 0), LocalTime.of(23, 0),
                 new BigDecimal("80"), new BigDecimal("20"));
@@ -92,10 +95,10 @@ class InterfaceTest {
     @DisplayName("Espace client : réserver via les boutons, puis voir la réservation dans ses onglets")
     void espaceClient() throws Exception {
         surFx(() -> {
-            TabPane onglets = (TabPane) new ControleurClient(app, client).vue();
+            TabPane onglets = (TabPane) new ControleurClient(app, client, () -> { }).vue();
             ouvrirTous(onglets);
             Tab reserver = onglets.getTabs().getFirst();
-            bouton(reserver, "Voir les terrains libres").fire();
+            bouton(reserver, "Voir les terrains").fire();
             bouton(reserver, "Confirmer la réservation").fire();
             ouvrirTous(onglets);
         });
@@ -119,7 +122,7 @@ class InterfaceTest {
         LocalDate demain = aujourdhui.plusDays(1);
         int terrainId = app.terrains().lister().getFirst().getId();
         app.reservations().reserver(client,
-                new DemandeReservation(terrainId, demain, LocalTime.of(18, 0), 60, 4, false, false));
+                new DemandeReservation(terrainId, demain, LocalTime.of(18, 0), 90, 4, 0, false));
 
         surFx(() -> {
             TabPane onglets = (TabPane) new ControleurGerant(app, gerant).vue();
@@ -151,11 +154,11 @@ class InterfaceTest {
     void modifierReservationPayeeRefusee() throws Exception {
         int terrainId = app.terrains().lister().getFirst().getId();
         int id = app.reservations().reserver(client, new DemandeReservation(terrainId, LocalDate.now().plusDays(1),
-                LocalTime.of(18, 0), 60, 4, false, false)).getId();
+                LocalTime.of(18, 0), 90, 4, 0, false)).getId();
         app.reservations().encaisser(gerant, id);
 
         surFx(() -> {
-            TabPane onglets = (TabPane) new ControleurClient(app, client).vue();
+            TabPane onglets = (TabPane) new ControleurClient(app, client, () -> { }).vue();
             Tab mesReservations = onglets.getTabs().stream().filter(t -> t.getText().equals("Mes réservations"))
                     .findFirst().orElseThrow();
             onglets.getSelectionModel().select(mesReservations);
@@ -192,6 +195,63 @@ class InterfaceTest {
         });
         assertEquals(1, erreurs.size());
         assertTrue(erreurs.getFirst().startsWith("Nombre invalide"), erreurs.toString());
+    }
+
+    @Test
+    @DisplayName("Accueil : un bloc par terrain (sans case vide), ni type ni durée à choisir, bouton des tarifs")
+    void accueilDynamique() throws Exception {
+        surFx(() -> {
+            Node accueil = new ControleurVisiteur(app).vue();
+            assertEquals(2, noeuds(accueil).filter(n -> n.getStyleClass().contains("carte-terrain")).count());
+            assertTrue(noeuds(accueil).noneMatch(n -> n instanceof ComboBox), "plus de liste Type ni Durée");
+            assertTrue(noeuds(accueil).anyMatch(n -> n instanceof Button b && b.getText().equals("Découvrir nos tarifs")));
+            assertTrue(noeuds(accueil).anyMatch(n -> n.getStyleClass().contains("pastille-libre")));
+        });
+        assertEquals(List.of(), erreurs);
+    }
+
+    @Test
+    @DisplayName("Réserver : terrain déjà réservé en rouge, le libre en vert ; foot 5 à 10 joueurs")
+    void reserverTerrainsRougesEtVerts() throws Exception {
+        LocalDate demain = LocalDate.now().plusDays(1);
+        int padelId = app.terrains().lister().getFirst().getId();
+        app.reservations().reserver(client, new DemandeReservation(padelId, demain, LocalTime.of(18, 0), 90, 4, 0,
+                false));
+
+        surFx(() -> {
+            TabPane onglets = (TabPane) new ControleurClient(app, client, () -> { }).vue();
+            Tab reserver = onglets.getTabs().getFirst();
+            bouton(reserver, "Voir les terrains").fire();
+            @SuppressWarnings("unchecked")
+            ListView<OngletReserver.TerrainDispo> liste = noeud(reserver, ListView.class);
+            assertEquals(List.of(false, true), liste.getItems().stream().map(OngletReserver.TerrainDispo::libre)
+                    .toList(), "padel réservé (rouge), foot libre (vert)");
+            assertEquals(TypeTerrain.FOOT5, liste.getSelectionModel().getSelectedItem().terrain().getType());
+            bouton(reserver, "Confirmer la réservation").fire();
+        });
+
+        assertEquals(List.of(), erreurs);
+        assertEquals(10, app.reservations().reservationsDuClient(client).getLast().getNbJoueurs());
+    }
+
+    @Test
+    @DisplayName("Client : onglet « Notifications », et « Mon compte » enregistre les nouvelles informations")
+    void notificationsEtMonCompte() throws Exception {
+        surFx(() -> {
+            TabPane onglets = (TabPane) new ControleurClient(app, client, () -> { }).vue();
+            assertTrue(onglets.getTabs().stream().anyMatch(t -> t.getText().equals("Notifications")));
+            assertTrue(onglets.getTabs().stream().noneMatch(t -> t.getText().equals("Messages")));
+            Tab compte = onglets.getTabs().stream().filter(t -> t.getText().equals("Mon compte")).findFirst()
+                    .orElseThrow();
+            onglets.getSelectionModel().select(compte);
+            TextField nom = noeud(compte, TextField.class);
+            nom.setText("Ben Salah");
+            bouton(compte, "Enregistrer mes informations").fire();
+        });
+
+        assertEquals(List.of(), erreurs);
+        assertEquals("Ben Salah", app.comptes().trouver(client.getId()).getNom());
+        assertEquals("Ben Salah", client.getNom(), "la session voit le nouveau nom");
     }
 
     private static void ouvrirTous(TabPane onglets) {

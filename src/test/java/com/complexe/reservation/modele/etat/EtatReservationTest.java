@@ -21,11 +21,11 @@ import org.junit.jupiter.api.function.Executable;
 class EtatReservationTest {
 
     private final Contexte ctx = new Contexte();
-    /** Match demain de 10 h à 11 h. */
+    /** Match demain de 10 h à 11 h 30. */
     private final Reservation reservation = Reservation.builder(ctx.horloge)
             .client(ctx.client).terrain(ctx.padel)
-            .creneau(Contexte.DEMAIN, LocalTime.of(10, 0), 60)
-            .prix(new BigDecimal("40")).build();
+            .creneau(Contexte.DEMAIN, LocalTime.of(10, 0), 90)
+            .joueurs(4).prix(new BigDecimal("40")).build();
     private final LocalDateTime avantMatch = Contexte.DEMAIN.atTime(9, 30);
     private final LocalDateTime debutMatch = Contexte.DEMAIN.atTime(10, 0);
 
@@ -95,7 +95,7 @@ class EtatReservationTest {
 
         // Une réservation payée est terminée au début du match : elle ne peut pas devenir une absence.
         Reservation payee = Reservation.reconstituer(99, ctx.client.getId(), ctx.padel.getId(),
-                ctx.padel.getType(), Contexte.DEMAIN, LocalTime.of(10, 0), 60, 4, false, false,
+                ctx.padel.getType(), Contexte.DEMAIN, LocalTime.of(10, 0), 90, 4, 0, false,
                 StatutReservation.PAYEE, new BigDecimal("40"), Contexte.MAINTENANT, null);
         assertEquals("ETAT", refus(() -> payee.declarerAbsence(debutMatch.plusMinutes(20))));
     }

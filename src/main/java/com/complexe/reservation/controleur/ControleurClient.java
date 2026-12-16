@@ -14,13 +14,14 @@ public final class ControleurClient {
 
     private final VueClient vue;
 
-    public ControleurClient(Application app, Utilisateur client) {
+    /** @param majBandeau met à jour le nom affiché en haut après une modification de « Mon compte » */
+    public ControleurClient(Application app, Utilisateur client, Runnable majBandeau) {
         OngletReserver reserver = new OngletReserver();
         new ControleurReserver(reserver, app, client);
         OngletMesReservations mesReservations = new OngletMesReservations();
         new ControleurMesReservations(mesReservations, app, client);
         OngletCompte compte = new OngletCompte();
-        new ControleurCompte(compte, app, client);
+        new ControleurCompte(compte, app, client, majBandeau);
         OngletMessages messages = new OngletMessages();
         new ControleurMessages(messages, app, client);
 

@@ -54,7 +54,8 @@ public final class OngletTerrains extends Onglet {
                 table,
                 Composants.titre("Terrain sélectionné ou nouveau terrain"),
                 formulaire,
-                Composants.aide("Option : location de raquettes pour le padel, arbitre pour le foot 5. "
+                Composants.aide("Option : prix d'UNE raquette pour le padel (le client choisit le nombre), prix de "
+                        + "l'arbitre par match pour le foot 5. Prix de l'heure : un match de 90 min coûte 1,5 fois ce prix. "
                         + "Le type d'un terrain existant ne peut pas être modifié."),
                 Composants.ligne(modifier, ajouter, basculer)));
     }

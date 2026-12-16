@@ -38,7 +38,7 @@ public class CalculateurPrix {
     }
 
     public Prestation calculer(Terrain terrain, LocalDate date, LocalTime debut, int duree,
-                               boolean raquettes, boolean arbitre, PolitiqueTarifaire politique) {
+                               int nbRaquettes, boolean arbitre, PolitiqueTarifaire politique) {
         boolean heurePleine = estHeurePleine(date, debut);
         BigDecimal prix = terrain.calculerPrixBase(duree);
         StringBuilder detail = new StringBuilder(terrain.getNom() + ", " + duree + " min");
@@ -59,8 +59,8 @@ public class CalculateurPrix {
         detail.append(", tarif ").append(politique.libelle());
 
         Prestation prestation = new PrestationTerrain(detail.toString(), prix);
-        if (raquettes) {
-            prestation = new OptionRaquettes(prestation, terrain.getPrixOption());
+        if (nbRaquettes > 0) {
+            prestation = new OptionRaquettes(prestation, terrain.getPrixOption(), nbRaquettes);
         }
         if (arbitre) {
             prestation = new OptionArbitre(prestation, terrain.getPrixOption());

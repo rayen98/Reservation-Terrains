@@ -1,5 +1,6 @@
 package com.complexe.reservation.vue;
 
+import com.complexe.reservation.modele.Reservation;
 import com.complexe.reservation.modele.Terrain;
 import com.complexe.reservation.modele.TypeTerrain;
 import com.complexe.reservation.modele.util.Format;
@@ -21,22 +22,32 @@ import javafx.scene.layout.GridPane;
 
 /**
  * Vue UC04 Réserver un créneau, UC05 prix, UC06 options, UC07 liste d'attente (scénario A1),
- * UC18 réservation récurrente. Suit les étapes du scénario nominal de UC04.
+ * UC18 réservation récurrente. Le client choisit seulement la date et l'heure (un match dure 90 minutes) :
+ * tous les terrains s'affichent, en vert s'ils sont libres, en rouge s'ils sont déjà réservés.
  */
 public final class OngletReserver extends Onglet {
 
-    private final ComboBox<TypeTerrain> type = Saisie.liste(List.of(TypeTerrain.values()), TypeTerrain::getLibelle,
-            TypeTerrain.PADEL);
+    /** Première et dernière heure de début proposées (un match de 90 min finit au plus tard à 23 h). */
+    public static final LocalTime PREMIERE_HEURE = LocalTime.of(8, 0);
+    public static final LocalTime DERNIERE_HEURE = LocalTime.of(21, 30);
+
+    /** Un terrain et sa disponibilité à l'heure choisie. */
+    public record TerrainDispo(Terrain terrain, boolean libre) {
+    }
+
     private final DatePicker date = Saisie.date(LocalDate.now().plusDays(1));
-    private final ComboBox<LocalTime> heure = Saisie.heures(LocalTime.of(6, 0), LocalTime.of(23, 30),
-            LocalTime.of(18, 0));
-    private final ComboBox<Integer> duree = Saisie.durees();
-    private final Button chercher = Composants.boutonPrincipal("Voir les terrains libres");
-    private final ListView<Terrain> terrains = new ListView<>();
+    private final ComboBox<LocalTime> heure = Saisie.heures(PREMIERE_HEURE, DERNIERE_HEURE, LocalTime.of(18, 0));
+    private final Button chercher = Composants.boutonPrincipal("Voir les terrains");
+    private final ListView<TerrainDispo> terrains = new ListView<>();
     private final Label resultat = new Label();
+    private final Label etatTerrain = new Label();
     private final Button attente = Composants.bouton("M'inscrire en liste d'attente");
     private final Spinner<Integer> joueurs = new Spinner<>();
-    private final CheckBox option = new CheckBox();
+    private final Label aideJoueurs = Composants.aide("");
+    private final Label libelleRaquettes = new Label("Raquettes à louer");
+    private final Spinner<Integer> raquettes = new Spinner<>(0, 4, 0);
+    private final Label aideRaquettes = Composants.aide("");
+    private final CheckBox arbitre = new CheckBox("Avec arbitre");
     private final CheckBox recurrente = new CheckBox("Réserver chaque semaine (même jour, même heure) jusqu'au");
     private final DatePicker fin = Saisie.date(null);
     private final TextArea recapitulatif = new TextArea();
@@ -45,45 +56,61 @@ public final class OngletReserver extends Onglet {
     public OngletReserver() {
         super("Réserver");
 
-        terrains.setPrefHeight(110);
         terrains.setCellFactory(liste -> new ListCell<>() {
             @Override
-            protected void updateItem(Terrain t, boolean vide) {
+            protected void updateItem(TerrainDispo t, boolean vide) {
                 super.updateItem(t, vide);
-                setText(vide || t == null ? null : t.getNom() + " (" + Format.montant(t.getPrixBase()) + " / heure)");
+                getStyleClass().removeAll("terrain-libre", "terrain-reserve");
+                if (vide || t == null) {
+                    setText(null);
+                    return;
+                }
+                setText(t.terrain().getNom() + " (" + t.terrain().getType().getLibelle() + ")  -  "
+                        + (t.libre() ? "libre" : "déjà réservé"));
+                getStyleClass().add(t.libre() ? "terrain-libre" : "terrain-reserve");
             }
         });
-        terrains.setPlaceholder(new Label("Lancez la recherche pour voir les terrains libres"));
+        terrains.setPlaceholder(new Label("Choisissez la date et l'heure, puis « Voir les terrains »"));
         recapitulatif.setEditable(false);
         recapitulatif.setPrefRowCount(6);
         attente.setVisible(false);
         attente.managedProperty().bind(attente.visibleProperty());
         fin.disableProperty().bind(recurrente.selectedProperty().not());
         confirmer.setDisable(true);
+        etatTerrain.setWrapText(true);
+        for (javafx.scene.Node n : List.of(libelleRaquettes, raquettes, aideRaquettes, arbitre)) {
+            n.managedProperty().bind(n.visibleProperty());
+        }
+        raquettes.setEditable(false);
+        joueurs.setEditable(false);
 
-        // Réactions purement visuelles : changer le créneau efface la recherche précédente.
-        type.valueProperty().addListener((o, a, n) -> adapterAuType());
+        // Réactions purement visuelles : changer la date ou l'heure efface la recherche précédente.
         date.valueProperty().addListener((o, a, n) -> reinitialiser());
         heure.valueProperty().addListener((o, a, n) -> reinitialiser());
-        duree.valueProperty().addListener((o, a, n) -> reinitialiser());
-        adapterAuType();
+        joueurs.valueProperty().addListener((o, a, n) -> limiterRaquettes());
+        adapterAuType(null);
 
         GridPane criteres = Composants.formulaire();
-        criteres.addRow(0, new Label("Type de terrain"), type, new Label("Date"), date);
-        criteres.addRow(1, new Label("Heure de début"), heure, new Label("Durée"), duree);
+        criteres.addRow(0, new Label("Date"), date, new Label("Heure de début"), heure, chercher);
 
         GridPane details = Composants.formulaire();
-        details.addRow(0, new Label("Nombre de joueurs"), joueurs);
-        details.addRow(1, new Label("Option"), option);
-        details.addRow(2, recurrente, fin);
+        details.addRow(0, new Label("Nombre de joueurs"), joueurs, aideJoueurs);
+        details.addRow(1, libelleRaquettes, raquettes, aideRaquettes);
+        details.add(arbitre, 1, 2);
+        details.addRow(3, recurrente, fin);
 
         ScrollPane defilement = new ScrollPane(Composants.page(
-                Composants.titre("1. Choisir le créneau"),
+                Composants.titre("1. Choisir la date et l'heure"),
                 criteres,
-                Composants.ligne(chercher, resultat),
-                attente,
+                Composants.aide("Un match dure " + Reservation.DUREE_MATCH + " minutes. Heures de début de "
+                        + Format.heure(PREMIERE_HEURE) + " à " + Format.heure(DERNIERE_HEURE) + "."),
                 Composants.titre("2. Choisir le terrain"),
+                Composants.ligne(VueVisiteur.pastille("Libre", com.complexe.reservation.modele.service.Creneau.Etat.LIBRE),
+                        VueVisiteur.pastille("Déjà réservé", com.complexe.reservation.modele.service.Creneau.Etat.RESERVE),
+                        resultat),
                 terrains,
+                etatTerrain,
+                attente,
                 Composants.titre("3. Joueurs et options"),
                 details,
                 Composants.titre("4. Récapitulatif"),
@@ -97,10 +124,6 @@ public final class OngletReserver extends Onglet {
 
     // ---- Champs lus par le contrôleur
 
-    public ComboBox<TypeTerrain> champType() {
-        return type;
-    }
-
     public DatePicker champDate() {
         return date;
     }
@@ -109,11 +132,7 @@ public final class OngletReserver extends Onglet {
         return heure;
     }
 
-    public ComboBox<Integer> champDuree() {
-        return duree;
-    }
-
-    public ListView<Terrain> listeTerrains() {
+    public ListView<TerrainDispo> listeTerrains() {
         return terrains;
     }
 
@@ -121,8 +140,12 @@ public final class OngletReserver extends Onglet {
         return joueurs;
     }
 
-    public CheckBox caseOption() {
-        return option;
+    public Spinner<Integer> champRaquettes() {
+        return raquettes;
+    }
+
+    public CheckBox caseArbitre() {
+        return arbitre;
     }
 
     public CheckBox caseRecurrente() {
@@ -145,23 +168,45 @@ public final class OngletReserver extends Onglet {
         return confirmer;
     }
 
-    /** Terrain choisi dans la liste, ou null. */
-    public Terrain terrainChoisi() {
+    /** Terrain choisi dans la liste (libre ou non), ou null. */
+    public TerrainDispo terrainChoisi() {
         return terrains.getSelectionModel().getSelectedItem();
     }
 
     // ---- Affichage
 
-    /** UC04 étapes 1-2 : terrains libres ; A1 : sinon, la liste d'attente est proposée. */
-    public void afficherTerrainsLibres(List<Terrain> libres) {
-        terrains.getItems().setAll(libres);
-        if (libres.isEmpty()) {
-            resultat.setText("Aucun terrain libre sur ce créneau : choisissez un autre horaire "
-                    + "ou inscrivez-vous en liste d'attente.");
+    /** UC04 étapes 1-2 : tous les terrains, libres en vert, réservés en rouge. Le premier libre est présélectionné. */
+    public void afficherTerrains(List<TerrainDispo> liste) {
+        terrains.getItems().setAll(liste);
+        terrains.setPrefHeight(Math.max(1, liste.size()) * 30 + 4);
+        long libres = liste.stream().filter(TerrainDispo::libre).count();
+        resultat.setText(libres + " terrain(s) libre(s) sur " + liste.size());
+        liste.stream().filter(TerrainDispo::libre).findFirst()
+                .ifPresentOrElse(t -> terrains.getSelectionModel().select(t),
+                        () -> terrains.getSelectionModel().selectFirst());
+    }
+
+    /**
+     * Adapte les champs au terrain choisi : padel 2 à 4 joueurs et raquettes, foot 5 exactement 10 joueurs
+     * et arbitre. Un terrain rouge ne peut pas être confirmé ; la liste d'attente est proposée si tous les
+     * terrains de ce type sont pris.
+     */
+    public void afficherTerrainChoisi(TerrainDispo choix, boolean typeComplet) {
+        adapterAuType(choix == null ? null : choix.terrain());
+        attente.setVisible(false);
+        if (choix == null) {
+            etatTerrain.setText("");
+        } else if (choix.libre()) {
+            etatTerrain.setText(choix.terrain().getNom() + " est libre à cette heure.");
+        } else if (typeComplet) {
+            etatTerrain.setText(choix.terrain().getNom() + " est déjà réservé, comme tous les terrains de "
+                    + choix.terrain().getType().getLibelle().toLowerCase() + " à cette heure.");
+            attente.setText("M'inscrire en liste d'attente (" + choix.terrain().getType().getLibelle() + ", "
+                    + Format.heure(heure.getValue()) + ")");
             attente.setVisible(true);
         } else {
-            resultat.setText(libres.size() + " terrain(s) libre(s)");
-            terrains.getSelectionModel().selectFirst();
+            etatTerrain.setText(choix.terrain().getNom() + " est déjà réservé à cette heure : choisissez un "
+                    + "terrain en vert.");
         }
     }
 
@@ -183,16 +228,43 @@ public final class OngletReserver extends Onglet {
         terrains.getItems().clear();
         recapitulatif.clear();
         resultat.setText("");
+        etatTerrain.setText("");
         attente.setVisible(false);
         confirmer.setDisable(true);
     }
 
-    private void adapterAuType() {
-        TypeTerrain choisi = type.getValue();
-        int capacite = choisi.getCapaciteMax();
-        joueurs.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(1, capacite, capacite));
-        option.setText(choisi == TypeTerrain.PADEL ? "Location de raquettes" : "Arbitre");
-        option.setSelected(false);
-        reinitialiser();
+    private TypeTerrain typeAffiche;
+
+    private void adapterAuType(Terrain terrain) {
+        TypeTerrain type = terrain == null ? TypeTerrain.PADEL : terrain.getType();
+        boolean padel = type == TypeTerrain.PADEL;
+        aideRaquettes.setText(terrain == null ? "une raquette par joueur au plus"
+                : Format.montant(terrain.getPrixOption()) + " par raquette, une par joueur au plus");
+        arbitre.setText(terrain == null || padel ? "Avec arbitre"
+                : "Avec arbitre (" + Format.montant(terrain.getPrixOption()) + " le match)");
+        if (type == typeAffiche) {
+            return; // même type : on garde les joueurs et options déjà choisis
+        }
+        typeAffiche = type;
+        int min = type.getJoueursMin();
+        int max = type.getCapaciteMax();
+        joueurs.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(min, max, max));
+        joueurs.setDisable(min == max);
+        aideJoueurs.setText(type.joueursAcceptes() + (min == max ? " obligatoirement" : ""));
+        libelleRaquettes.setVisible(padel);
+        raquettes.setVisible(padel);
+        aideRaquettes.setVisible(padel);
+        arbitre.setVisible(!padel);
+        arbitre.setSelected(false);
+        limiterRaquettes();
+        raquettes.getValueFactory().setValue(0);
+    }
+
+    /** RG05 : pas plus de raquettes que de joueurs. */
+    private void limiterRaquettes() {
+        Integer nb = joueurs.getValue();
+        int max = nb == null ? 0 : nb;
+        int actuel = raquettes.getValue() == null ? 0 : Math.min(raquettes.getValue(), max);
+        raquettes.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(0, max, actuel));
     }
 }

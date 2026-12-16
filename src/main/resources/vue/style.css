@@ -53,6 +53,56 @@
     -fx-background-radius: 10;
 }
 
+.pastille-libre {
+    -fx-background-color: #c8e6c9;
+    -fx-text-fill: #1b5e20;
+    -fx-font-weight: bold;
+}
+
+.pastille-reservee {
+    -fx-background-color: #ffcdd2;
+    -fx-text-fill: #b71c1c;
+}
+
+.pastille-passee {
+    -fx-background-color: #e0e0e0;
+    -fx-text-fill: #757575;
+}
+
+.nom-terrain {
+    -fx-font-weight: bold;
+    -fx-text-fill: #1f4e79;
+}
+
+.carte-terrain {
+    -fx-background-color: white;
+    -fx-background-radius: 6;
+    -fx-border-color: #dde3ea;
+    -fx-border-radius: 6;
+    -fx-padding: 10;
+}
+
+.bouton-tarifs {
+    -fx-background-color: #1f4e79;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.terrain-libre {
+    -fx-background-color: #c8e6c9;
+    -fx-text-fill: #1b5e20;
+}
+
+.terrain-reserve {
+    -fx-background-color: #ffcdd2;
+    -fx-text-fill: #b71c1c;
+}
+
+.terrain-libre:selected, .terrain-reserve:selected {
+    -fx-border-color: #1f4e79;
+    -fx-border-width: 2;
+}
+
 .chiffre {
     -fx-font-size: 22px;
     -fx-font-weight: bold;

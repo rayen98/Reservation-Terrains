@@ -38,7 +38,7 @@ public final class Main {
 
         titre("Mise en place (gérant, terrains, clients)");
         Utilisateur gerant = app.comptes().creerGerantSiAbsent("Admin", "Gérant", "gerant@gmail.com", "admin123");
-        Terrain padel = app.terrains().ajouter(gerant, "Padel 1", TypeTerrain.PADEL, LocalTime.of(8, 0),
+        Terrain padel = app.terrains().ajouter(gerant, "Terrain Padel A", TypeTerrain.PADEL, LocalTime.of(8, 0),
                 LocalTime.of(23, 0), new BigDecimal("40"), new BigDecimal("5"));
         app.terrains().ajouter(gerant, "Foot 5 A", TypeTerrain.FOOT5, LocalTime.of(8, 0), LocalTime.of(23, 0),
                 new BigDecimal("80"), new BigDecimal("20"));
@@ -49,15 +49,16 @@ public final class Main {
         System.out.println("Maintenant : " + LocalDateTime.now(horloge) + " (lundi)");
 
         LocalDate demain = LocalDate.now(horloge).plusDays(1);
-        DemandeReservation demande = new DemandeReservation(padel.getId(), demain, LocalTime.of(19, 0), 90, 4,
-                true, false);
+        DemandeReservation demande = new DemandeReservation(padel.getId(), demain, LocalTime.of(19, 0),
+                Reservation.DUREE_MATCH, 4,
+                4, false);
 
-        titre("UC05 Devis pour Sami (heures pleines + raquettes)");
+        titre("UC05 Devis pour Sami (heures pleines + 4 raquettes)");
         System.out.println(app.reservations().devis(sami, demande).description());
 
         titre("UC04 Réservation refusée : trop de joueurs (RG04)");
         essayer(() -> app.reservations().reserver(sami, new DemandeReservation(padel.getId(), demain,
-                LocalTime.of(19, 0), 90, 5, false, false)));
+                LocalTime.of(19, 0), Reservation.DUREE_MATCH, 5, 0, false)));
 
         titre("UC04 Réservation de Sami");
         Reservation reservation = app.reservations().reserver(sami, demande);
@@ -67,7 +68,7 @@ public final class Main {
         titre("RG03 Lina veut le même créneau, puis s'inscrit en liste d'attente (UC07)");
         essayer(() -> app.reservations().reserver(lina, demande));
         InscriptionAttente inscription = app.listeAttente().inscrire(lina, TypeTerrain.PADEL, demain,
-                LocalTime.of(19, 0), 90);
+                LocalTime.of(19, 0), Reservation.DUREE_MATCH);
         System.out.println("Lina est en position " + app.listeAttente().position(inscription));
 
         titre("UC08 Le gérant encaisse le paiement de Sami");

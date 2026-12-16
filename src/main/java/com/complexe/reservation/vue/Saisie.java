@@ -57,9 +57,6 @@ public final class Saisie {
         return liste(heures, Format::heure, defaut);
     }
 
-    public static ComboBox<Integer> durees() {
-        return liste(List.of(60, 90), d -> d + " min", 60);
-    }
 
     public static DatePicker date(LocalDate initiale) {
         DatePicker selecteur = new DatePicker(initiale);

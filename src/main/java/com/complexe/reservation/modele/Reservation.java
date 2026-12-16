@@ -24,8 +24,10 @@ import java.util.Set;
  */
 public final class Reservation {
 
+    /** RG01 : un match dure toujours 90 minutes. */
+    public static final int DUREE_MATCH = 90;
     /** RG01 */
-    public static final Set<Integer> DUREES_AUTORISEES = Set.of(60, 90);
+    public static final Set<Integer> DUREES_AUTORISEES = Set.of(DUREE_MATCH);
     /** RG06 */
     public static final int JOURS_RESERVATION_MAX = 14;
 
@@ -37,7 +39,8 @@ public final class Reservation {
     private final LocalTime heureDebut;
     private final int duree;
     private final int nbJoueurs;
-    private final boolean avecRaquettes;
+    /** Nombre de raquettes louées (padel), une par joueur au plus. */
+    private final int nbRaquettes;
     private final boolean avecArbitre;
     private final BigDecimal prixTotal;
     private final LocalDateTime dateCreation;
@@ -45,7 +48,7 @@ public final class Reservation {
     private EtatReservation etat;
 
     private Reservation(Integer id, int clientId, int terrainId, TypeTerrain typeTerrain, LocalDate date,
-                        LocalTime heureDebut, int duree, int nbJoueurs, boolean avecRaquettes, boolean avecArbitre,
+                        LocalTime heureDebut, int duree, int nbJoueurs, int nbRaquettes, boolean avecArbitre,
                         BigDecimal prixTotal, LocalDateTime dateCreation, Integer recurrenceId, EtatReservation etat) {
         this.id = id;
         this.clientId = clientId;
@@ -55,7 +58,7 @@ public final class Reservation {
         this.heureDebut = heureDebut;
         this.duree = duree;
         this.nbJoueurs = nbJoueurs;
-        this.avecRaquettes = avecRaquettes;
+        this.nbRaquettes = nbRaquettes;
         this.avecArbitre = avecArbitre;
         this.prixTotal = prixTotal;
         this.dateCreation = dateCreation;
@@ -73,10 +76,10 @@ public final class Reservation {
      */
     public static Reservation reconstituer(int id, int clientId, int terrainId, TypeTerrain typeTerrain,
                                            LocalDate date, LocalTime heureDebut, int duree, int nbJoueurs,
-                                           boolean avecRaquettes, boolean avecArbitre, StatutReservation statut,
+                                           int nbRaquettes, boolean avecArbitre, StatutReservation statut,
                                            BigDecimal prixTotal, LocalDateTime dateCreation, Integer recurrenceId) {
         return new Reservation(id, clientId, terrainId, typeTerrain, date, heureDebut, duree, nbJoueurs,
-                avecRaquettes, avecArbitre, prixTotal, dateCreation, recurrenceId, EtatReservation.depuis(statut));
+                nbRaquettes, avecArbitre, prixTotal, dateCreation, recurrenceId, EtatReservation.depuis(statut));
     }
 
     // ---- Pattern State : chaque action est déléguée à l'état courant, qui renvoie l'état suivant ----
@@ -166,7 +169,11 @@ public final class Reservation {
     }
 
     public boolean isAvecRaquettes() {
-        return avecRaquettes;
+        return nbRaquettes > 0;
+    }
+
+    public int getNbRaquettes() {
+        return nbRaquettes;
     }
 
     public boolean isAvecArbitre() {
@@ -198,7 +205,7 @@ public final class Reservation {
         private LocalTime heureDebut;
         private int duree;
         private int nbJoueurs = 1;
-        private boolean avecRaquettes;
+        private int nbRaquettes;
         private boolean avecArbitre;
         private BigDecimal prixTotal;
         private Integer recurrenceId;
@@ -231,8 +238,9 @@ public final class Reservation {
             return this;
         }
 
-        public Builder avecRaquettes(boolean avecRaquettes) {
-            this.avecRaquettes = avecRaquettes;
+        /** RG05 : nombre de raquettes louées (padel), une par joueur au plus ; 0 = aucune. */
+        public Builder raquettes(int nombre) {
+            this.nbRaquettes = nombre;
             return this;
         }
 
@@ -284,7 +292,7 @@ public final class Reservation {
             }
 
             // RG01
-            exiger(DUREES_AUTORISEES.contains(duree), "RG01", "Un créneau dure 60 ou 90 minutes");
+            exiger(DUREES_AUTORISEES.contains(duree), "RG01", "Un match dure " + DUREE_MATCH + " minutes");
             exiger((heureDebut.getMinute() == 0 || heureDebut.getMinute() == 30)
                             && heureDebut.getSecond() == 0 && heureDebut.getNano() == 0,
                     "RG01", "Un créneau commence à l'heure pile ou à la demi-heure");
@@ -296,14 +304,14 @@ public final class Reservation {
                             + terrain.getHeureOuverture() + " - " + terrain.getHeureFermeture() + ")");
 
             // RG04
-            exiger(nbJoueurs >= 1, "RG04", "Il faut au moins un joueur");
-            exiger(nbJoueurs <= terrain.getCapaciteMax(), "RG04",
-                    "Trop de joueurs pour ce terrain : " + terrain.getCapaciteMax() + " maximum au "
-                            + terrain.getType().getLibelle().toLowerCase());
+            TypeTerrain type = terrain.getType();
+            exiger(nbJoueurs >= type.getJoueursMin() && nbJoueurs <= type.getCapaciteMax(), "RG04",
+                    "Au " + type.getLibelle().toLowerCase() + ", un match se joue à " + type.joueursAcceptes());
 
             // RG05
-            exiger(!avecRaquettes || terrain.getType() == TypeTerrain.PADEL, "RG05",
-                    "Les raquettes ne se louent qu'au padel");
+            exiger(nbRaquettes == 0 || type == TypeTerrain.PADEL, "RG05", "Les raquettes ne se louent qu'au padel");
+            exiger(nbRaquettes >= 0 && nbRaquettes <= nbJoueurs, "RG05",
+                    "Une raquette par joueur au plus : entre 0 et " + nbJoueurs + " raquettes");
             exiger(!avecArbitre || terrain.getType() == TypeTerrain.FOOT5, "RG05",
                     "L'arbitre ne se réserve qu'au foot 5");
 
@@ -320,7 +328,7 @@ public final class Reservation {
                     "Le prix doit être calculé avant de créer la réservation");
 
             return new Reservation(origine == null ? null : origine.getId(), client.getId(), terrain.getId(),
-                    terrain.getType(), date, heureDebut, duree, nbJoueurs, avecRaquettes, avecArbitre, prixTotal,
+                    terrain.getType(), date, heureDebut, duree, nbJoueurs, nbRaquettes, avecArbitre, prixTotal,
                     origine == null ? maintenant : origine.getDateCreation(), recurrenceId,
                     new EtatEnAttentePaiement());
         }

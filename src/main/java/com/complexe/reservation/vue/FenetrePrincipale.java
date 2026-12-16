@@ -12,6 +12,7 @@ import javafx.scene.layout.HBox;
 public final class FenetrePrincipale {
 
     private final BorderPane racine = new BorderPane();
+    private final Label nomConnecte = new Label();
 
     public Parent racine() {
         return racine;
@@ -25,10 +26,15 @@ public final class FenetrePrincipale {
     }
 
     public void afficherConnecte(Utilisateur utilisateur, Node contenu, Runnable deconnexion) {
-        String role = utilisateur.estGerant() ? "Gérant" : "Client";
-        racine.setTop(bandeau(new Label(role + " : " + utilisateur.nomComplet()),
-                Composants.bouton("Déconnexion", deconnexion)));
+        majNomConnecte(utilisateur);
+        racine.setTop(bandeau(nomConnecte, Composants.bouton("Déconnexion", deconnexion)));
         racine.setCenter(contenu);
+    }
+
+    /** Nom affiché dans le bandeau, mis à jour quand le client modifie son compte. */
+    public void majNomConnecte(Utilisateur utilisateur) {
+        String role = utilisateur.estGerant() ? "Gérant" : "Client";
+        nomConnecte.setText(role + " : " + utilisateur.nomComplet());
     }
 
     private static HBox bandeau(Node gauche, Node droite) {

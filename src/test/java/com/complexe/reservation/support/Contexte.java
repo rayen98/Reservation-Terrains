@@ -40,7 +40,7 @@ public class Contexte {
         client = app.comptes().creerCompte("Ben Ali", "Sami", "sami@test.tn", "20000000", "secret1", Profil.NORMAL);
         etudiant = app.comptes().creerCompte("Trabelsi", "Lina", "lina@test.tn", "21000000", "secret2",
                 Profil.ETUDIANT);
-        padel = app.terrains().ajouter(gerant, "Padel 1", TypeTerrain.PADEL, LocalTime.of(8, 0), LocalTime.of(23, 0),
+        padel = app.terrains().ajouter(gerant, "Terrain Padel A", TypeTerrain.PADEL, LocalTime.of(8, 0), LocalTime.of(23, 0),
                 new BigDecimal("40"), new BigDecimal("5"));
         foot = app.terrains().ajouter(gerant, "Foot 5 A", TypeTerrain.FOOT5, LocalTime.of(8, 0), LocalTime.of(23, 0),
                 new BigDecimal("80"), new BigDecimal("20"));
@@ -52,7 +52,7 @@ public class Contexte {
     }
 
     public DemandeReservation padel(LocalDate date, LocalTime heure, int duree) {
-        return new DemandeReservation(padel.getId(), date, heure, duree, 4, false, false);
+        return new DemandeReservation(padel.getId(), date, heure, duree, 4, 0, false);
     }
 
     public Reservation reserverPadel(Utilisateur qui, LocalDate date, LocalTime heure, int duree) {

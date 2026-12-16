@@ -19,7 +19,7 @@ class ObserverTest {
     @Test
     @DisplayName("Observer : une annulation prévient le client (journal + e-mail), le gérant et les statistiques")
     void annulationPrevientTousLesAbonnes() {
-        Reservation r = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(10, 0), 60);
+        Reservation r = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(10, 0), 90);
         ctx.app.reservations().annuler(ctx.client, r.getId());
 
         assertTrue(ctx.app.depots().notifications().trouverParDestinataire(ctx.client.getId()).getFirst()
@@ -33,12 +33,12 @@ class ObserverTest {
     @Test
     @DisplayName("UC17 : notification après un paiement et après une absence")
     void notificationsPaiementEtAbsence() {
-        Reservation r = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(10, 0), 60);
+        Reservation r = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(10, 0), 90);
         ctx.app.reservations().encaisser(ctx.gerant, r.getId());
-        assertTrue(ctx.emails.pour("sami@test.tn").getLast().corps().contains("Paiement de 40,00 DT reçu"));
+        assertTrue(ctx.emails.pour("sami@test.tn").getLast().corps().contains("Paiement de 60,00 DT reçu"));
 
         // l'absence ne concerne qu'une réservation non payée (une payée est terminée au début du match)
-        Reservation nonPayee = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(14, 0), 60);
+        Reservation nonPayee = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(14, 0), 90);
         ctx.horloge.regler(DEMAIN.atTime(14, 20));
         ctx.app.reservations().declarerAbsence(ctx.gerant, nonPayee.getId());
         assertTrue(ctx.emails.pour("sami@test.tn").getLast().corps().contains("Absences : 1/3"));
@@ -50,7 +50,7 @@ class ObserverTest {
         List<TypeEvenement> recus = new ArrayList<>();
         ctx.app.publicateur().abonner(e -> recus.add(e.type()));
 
-        Reservation r = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(10, 0), 60);
+        Reservation r = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(10, 0), 90);
         ctx.app.reservations().encaisser(ctx.gerant, r.getId());
 
         assertEquals(List.of(TypeEvenement.RESERVATION_CREEE, TypeEvenement.PAIEMENT_ENCAISSE), recus);

@@ -26,7 +26,7 @@ public final class ControleurPrincipal {
     private void connecte(Utilisateur utilisateur) {
         Node espace = utilisateur.estGerant()
                 ? new ControleurGerant(app, utilisateur).vue()
-                : new ControleurClient(app, utilisateur).vue();
+                : new ControleurClient(app, utilisateur, () -> vue.majNomConnecte(utilisateur)).vue();
         vue.afficherConnecte(utilisateur, espace, this::afficherVisiteur);
     }
 

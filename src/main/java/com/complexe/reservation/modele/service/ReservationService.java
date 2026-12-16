@@ -77,21 +77,34 @@ public class ReservationService {
         return terrains.trouverParType(type).stream().anyMatch(t -> t.estOuvert(heure, duree));
     }
 
-    /** Heures de début libres d'un terrain pour une date et une durée, par pas de 30 minutes (RG01). */
-    public List<LocalTime> creneauxLibres(int terrainId, LocalDate date, int duree) {
+    /**
+     * UC03 : toutes les heures de début d'un match (90 min) sur un terrain pour une date, par pas de 30 minutes,
+     * avec leur état : libre (vert), déjà réservé (rouge) ou passé.
+     */
+    public List<Creneau> creneaux(int terrainId, LocalDate date) {
         Terrain terrain = terrain(terrainId);
+        int duree = Reservation.DUREE_MATCH;
         LocalDateTime maintenant = maintenant();
-        List<LocalTime> libres = new ArrayList<>();
+        List<Creneau> creneaux = new ArrayList<>();
         LocalTime heure = arrondirALaDemiHeure(terrain.getHeureOuverture());
         while (heure != null && terrain.estOuvert(heure, duree)) {
             LocalDateTime debut = LocalDateTime.of(date, heure);
-            if (debut.isAfter(maintenant) && estLibre(terrainId, debut, debut.plusMinutes(duree))) {
-                libres.add(heure);
-            }
+            Creneau.Etat etat = !debut.isAfter(maintenant) ? Creneau.Etat.PASSE
+                    : estLibre(terrainId, debut, debut.plusMinutes(duree)) ? Creneau.Etat.LIBRE
+                    : Creneau.Etat.RESERVE;
+            creneaux.add(new Creneau(heure, etat));
             LocalTime suivante = heure.plusMinutes(30);
             heure = suivante.isAfter(heure) ? suivante : null;
         }
-        return libres;
+        return creneaux;
+    }
+
+    /** Vrai si le terrain est ouvert et libre pour un match de 90 minutes à cette date et cette heure. */
+    public boolean terrainLibre(int terrainId, LocalDate date, LocalTime heure) {
+        Terrain terrain = terrain(terrainId);
+        LocalDateTime debut = LocalDateTime.of(date, heure);
+        return terrain.estOuvert(heure, Reservation.DUREE_MATCH)
+                && estLibre(terrainId, debut, debut.plusMinutes(Reservation.DUREE_MATCH));
     }
 
     // ------------------------------------------------------------------ UC05 Prix
@@ -102,7 +115,7 @@ public class ReservationService {
         Utilisateur client = aJour(connecte);
         Terrain terrain = terrain(demande.terrainId());
         return calculateurPrix.calculer(terrain, demande.date(), demande.heureDebut(), demande.duree(),
-                demande.raquettes(), demande.arbitre(), client.politiqueTarifaire(demande.date()));
+                demande.nbRaquettes(), demande.arbitre(), client.politiqueTarifaire(demande.date()));
     }
 
     // ------------------------------------------------------------------ UC04 Réserver
@@ -342,13 +355,13 @@ public class ReservationService {
     private Reservation.Builder preparer(Utilisateur client, DemandeReservation demande) {
         Terrain terrain = terrain(demande.terrainId());
         Prestation prestation = calculateurPrix.calculer(terrain, demande.date(), demande.heureDebut(),
-                demande.duree(), demande.raquettes(), demande.arbitre(), client.politiqueTarifaire(demande.date()));
+                demande.duree(), demande.nbRaquettes(), demande.arbitre(), client.politiqueTarifaire(demande.date()));
         return Reservation.builder(horloge)
                 .client(client)
                 .terrain(terrain)
                 .creneau(demande.date(), demande.heureDebut(), demande.duree())
                 .joueurs(demande.nbJoueurs())
-                .avecRaquettes(demande.raquettes())
+                .raquettes(demande.nbRaquettes())
                 .avecArbitre(demande.arbitre())
                 .prix(prestation.prix());
     }

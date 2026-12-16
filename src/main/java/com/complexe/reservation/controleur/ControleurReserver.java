@@ -13,13 +13,16 @@ import com.complexe.reservation.modele.tarif.option.Prestation;
 import com.complexe.reservation.modele.util.Format;
 import com.complexe.reservation.vue.Dialogues;
 import com.complexe.reservation.vue.OngletReserver;
+import com.complexe.reservation.vue.OngletReserver.TerrainDispo;
 import com.complexe.reservation.vue.Saisie;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
 /**
  * UC04 Réserver un créneau, UC05 prix, UC06 options, UC07 liste d'attente (scénario A1),
- * UC18 réservation récurrente. Suit les étapes du scénario nominal de UC04.
+ * UC18 réservation récurrente. Le client choisit la date et l'heure ; la durée est toujours de 90 minutes.
  */
 public final class ControleurReserver extends ControleurOnglet {
 
@@ -30,9 +33,10 @@ public final class ControleurReserver extends ControleurOnglet {
         this.vue = vue;
 
         vue.listeTerrains().getSelectionModel().selectedItemProperty()
-                .addListener((o, a, n) -> majRecapitulatif());
+                .addListener((o, a, n) -> terrainChoisi(n));
         vue.champJoueurs().valueProperty().addListener((o, a, n) -> majRecapitulatif());
-        vue.caseOption().selectedProperty().addListener((o, a, n) -> majRecapitulatif());
+        vue.champRaquettes().valueProperty().addListener((o, a, n) -> majRecapitulatif());
+        vue.caseArbitre().selectedProperty().addListener((o, a, n) -> majRecapitulatif());
 
         lier(vue.boutonChercher(), this::chercher);
         lier(vue.boutonAttente(), this::inscrireEnAttente);
@@ -44,32 +48,54 @@ public final class ControleurReserver extends ControleurOnglet {
         // les données sont chargées à la demande (bouton de recherche)
     }
 
-    /** UC04 étapes 1-2 : terrains libres sur le créneau ; A1 : sinon, proposer la liste d'attente. */
+    /** UC04 étapes 1-2 : tous les terrains ouverts, libres (vert) ou déjà réservés (rouge) à cette heure. */
     private void chercher() {
         vue.reinitialiser();
-        List<Terrain> libres = app.reservations().terrainsDisponibles(
-                Saisie.valeur(vue.champType(), "Type de terrain"), Saisie.valeur(vue.champDate(), "Date"),
-                Saisie.valeur(vue.champHeure(), "Heure"), Saisie.valeur(vue.champDuree(), "Durée"));
-        vue.afficherTerrainsLibres(libres);
+        LocalDate date = Saisie.valeur(vue.champDate(), "Date");
+        LocalTime heure = Saisie.valeur(vue.champHeure(), "Heure");
+        List<TerrainDispo> liste = app.terrains().lister().stream()
+                .filter(Terrain::isActif)
+                .filter(t -> t.estOuvert(heure, Reservation.DUREE_MATCH))
+                .map(t -> new TerrainDispo(t, app.reservations().terrainLibre(t.getId(), date, heure)))
+                .toList();
+        if (liste.isEmpty()) {
+            throw new RegleMetierException("RG02", "Aucun terrain n'est ouvert à cette heure");
+        }
+        vue.afficherTerrains(liste);
+    }
+
+    /** Adapte joueurs et options au terrain ; un terrain rouge propose la liste d'attente (UC07, A1). */
+    private void terrainChoisi(TerrainDispo choix) {
+        boolean typeComplet = choix != null && !choix.libre() && vue.listeTerrains().getItems().stream()
+                .filter(t -> t.terrain().getType() == choix.terrain().getType())
+                .noneMatch(TerrainDispo::libre);
+        vue.afficherTerrainChoisi(choix, typeComplet);
+        majRecapitulatif();
     }
 
     private DemandeReservation demande() {
-        Terrain terrain = vue.terrainChoisi();
-        if (terrain == null) {
+        TerrainDispo choix = vue.terrainChoisi();
+        if (choix == null) {
             throw new RegleMetierException("SAISIE", "Choisissez un terrain dans la liste");
         }
-        boolean avecOption = vue.caseOption().isSelected();
+        Terrain terrain = choix.terrain();
+        boolean padel = terrain.getType() == TypeTerrain.PADEL;
         return new DemandeReservation(terrain.getId(), Saisie.valeur(vue.champDate(), "Date"),
-                Saisie.valeur(vue.champHeure(), "Heure"), Saisie.valeur(vue.champDuree(), "Durée"),
+                Saisie.valeur(vue.champHeure(), "Heure"), Reservation.DUREE_MATCH,
                 vue.champJoueurs().getValue(),
-                avecOption && terrain.getType() == TypeTerrain.PADEL,
-                avecOption && terrain.getType() == TypeTerrain.FOOT5);
+                padel ? vue.champRaquettes().getValue() : 0,
+                !padel && vue.caseArbitre().isSelected());
     }
 
     /** UC04 étape 5 / UC05 : prix calculé selon le profil du client et les options. */
     private void majRecapitulatif() {
-        if (vue.terrainChoisi() == null) {
+        TerrainDispo choix = vue.terrainChoisi();
+        if (choix == null) {
             vue.effacerRecapitulatif();
+            return;
+        }
+        if (!choix.libre()) {
+            vue.afficherRecapitulatif("Ce terrain est déjà réservé à cette heure.", false);
             return;
         }
         try {
@@ -105,13 +131,17 @@ public final class ControleurReserver extends ControleurOnglet {
         vue.reinitialiser();
     }
 
-    /** UC07 : inscription en liste d'attente quand le créneau est complet. */
+    /** UC07 : inscription en liste d'attente quand tous les terrains du type sont pris. */
     private void inscrireEnAttente() {
-        InscriptionAttente inscription = app.listeAttente().inscrire(utilisateur,
-                Saisie.valeur(vue.champType(), "Type"), Saisie.valeur(vue.champDate(), "Date"),
-                Saisie.valeur(vue.champHeure(), "Heure"), Saisie.valeur(vue.champDuree(), "Durée"));
+        TerrainDispo choix = vue.terrainChoisi();
+        if (choix == null) {
+            throw new RegleMetierException("SAISIE", "Choisissez un terrain dans la liste");
+        }
+        InscriptionAttente inscription = app.listeAttente().inscrire(utilisateur, choix.terrain().getType(),
+                Saisie.valeur(vue.champDate(), "Date"), Saisie.valeur(vue.champHeure(), "Heure"),
+                Reservation.DUREE_MATCH);
         Dialogues.info("Vous êtes inscrit en liste d'attente, en position " + app.listeAttente().position(inscription)
-                + ".\nSi une place se libère, vous serez prévenu par message et par e-mail, "
+                + ".\nSi une place se libère, vous serez prévenu par notification et par e-mail, "
                 + "et vous aurez 30 minutes pour réserver.");
         vue.masquerListeAttente();
     }

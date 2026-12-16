@@ -57,9 +57,9 @@ public final class ControleurMesReservations extends ControleurOnglet {
 
     private static DemandeReservation demande(FenetreModification.Choix choix) {
         TypeTerrain type = choix.terrain().getType();
-        return new DemandeReservation(choix.terrain().getId(), choix.date(), choix.heure(), choix.duree(),
-                choix.joueurs(), choix.option() && type == TypeTerrain.PADEL,
-                choix.option() && type == TypeTerrain.FOOT5);
+        return new DemandeReservation(choix.terrain().getId(), choix.date(), choix.heure(), Reservation.DUREE_MATCH,
+                choix.joueurs(), type == TypeTerrain.PADEL ? choix.raquettes() : 0,
+                choix.arbitre() && type == TypeTerrain.FOOT5);
     }
 
     @Override

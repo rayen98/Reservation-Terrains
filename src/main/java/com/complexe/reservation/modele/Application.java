@@ -18,6 +18,7 @@ import com.complexe.reservation.modele.repository.TerrainRepository;
 import com.complexe.reservation.modele.repository.UtilisateurRepository;
 import com.complexe.reservation.modele.repository.jdbc.ConnexionBD;
 import com.complexe.reservation.modele.repository.jdbc.ListeAttenteJdbcRepository;
+import com.complexe.reservation.modele.repository.jdbc.MiseAJourBase;
 import com.complexe.reservation.modele.repository.jdbc.NotificationJdbcRepository;
 import com.complexe.reservation.modele.repository.jdbc.PaiementJdbcRepository;
 import com.complexe.reservation.modele.repository.jdbc.RecurrenceJdbcRepository;
@@ -98,7 +99,9 @@ public final class Application {
     public static Application mysql() {
         EnvoyeurEmail email = SmtpEnvoyeurEmail.depuisFichier(Path.of("email.properties"))
                 .orElseGet(EnvoyeurEmailJournal::new);
-        return new Application(Depots.mysql(ConnexionBD.depuisConfiguration()), email, Clock.systemDefaultZone());
+        ConnexionBD bd = ConnexionBD.depuisConfiguration();
+        new MiseAJourBase(bd).appliquer();
+        return new Application(Depots.mysql(bd), email, Clock.systemDefaultZone());
     }
 
     public static Application enMemoire(EnvoyeurEmail email, Clock horloge) {

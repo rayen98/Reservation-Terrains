@@ -29,7 +29,7 @@ public abstract class Onglet extends Tab {
 
     public static String options(Reservation r) {
         if (r.isAvecRaquettes()) {
-            return "Raquettes";
+            return r.getNbRaquettes() + (r.getNbRaquettes() > 1 ? " raquettes" : " raquette");
         }
         return r.isAvecArbitre() ? "Arbitre" : "-";
     }

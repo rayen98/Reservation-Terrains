@@ -4,9 +4,12 @@ import com.complexe.reservation.modele.exception.RegleMetierException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
-/** Saisie du client pour une réservation (UC04, étapes 1 à 4). */
+/**
+ * Saisie du client pour une réservation (UC04, étapes 1 à 4).
+ * La durée d'un match est fixe (90 minutes) mais reste dans la demande pour le calcul du prix.
+ */
 public record DemandeReservation(int terrainId, LocalDate date, LocalTime heureDebut, int duree, int nbJoueurs,
-                                 boolean raquettes, boolean arbitre) {
+                                 int nbRaquettes, boolean arbitre) {
 
     public DemandeReservation {
         if (date == null || heureDebut == null) {
@@ -15,6 +18,6 @@ public record DemandeReservation(int terrainId, LocalDate date, LocalTime heureD
     }
 
     public DemandeReservation pourDate(LocalDate autreDate) {
-        return new DemandeReservation(terrainId, autreDate, heureDebut, duree, nbJoueurs, raquettes, arbitre);
+        return new DemandeReservation(terrainId, autreDate, heureDebut, duree, nbJoueurs, nbRaquettes, arbitre);
     }
 }

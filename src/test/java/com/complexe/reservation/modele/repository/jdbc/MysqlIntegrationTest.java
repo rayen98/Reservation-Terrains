@@ -66,13 +66,14 @@ class MysqlIntegrationTest {
 
         LocalDate demain = LocalDate.now().plusDays(1);
         Reservation r = app.reservations().reserver(connecte,
-                new DemandeReservation(terrain.getId(), demain, LocalTime.of(10, 0), 60, 4, true, false));
+                new DemandeReservation(terrain.getId(), demain, LocalTime.of(10, 0), 90, 4, 3, false));
 
         Reservation relue = app.reservations().trouver(r.getId());
         assertEquals(StatutReservation.EN_ATTENTE_PAIEMENT, relue.getStatut());
         assertEquals(demain, relue.getDate());
         assertEquals(LocalTime.of(10, 0), relue.getHeureDebut());
         assertTrue(relue.isAvecRaquettes());
+        assertEquals(3, relue.getNbRaquettes());
         assertEquals(TypeTerrain.PADEL, relue.getTypeTerrain());
         assertEquals(0, r.getPrixTotal().compareTo(relue.getPrixTotal()));
 
@@ -85,7 +86,7 @@ class MysqlIntegrationTest {
                 .anyMatch(p -> p.getReservationId() == r.getId()));
 
         ResultatRecurrence recurrence = app.reservations().reserverRecurrent(connecte,
-                new DemandeReservation(terrain.getId(), demain, LocalTime.of(12, 0), 60, 2, false, false),
+                new DemandeReservation(terrain.getId(), demain, LocalTime.of(12, 0), 90, 2, 0, false),
                 demain.plusWeeks(2));
         assertEquals(3, recurrence.creees().size());
         Recurrence relueRecurrence = app.depots().recurrences().trouverParId(recurrence.recurrence().getId()).orElseThrow();

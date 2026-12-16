@@ -24,11 +24,11 @@ class ListeAttenteServiceTest {
 
     private final Contexte ctx = new Contexte();
     private final ListeAttenteService service = ctx.app.listeAttente();
-    private final Reservation occupee = ctx.reserverPadel(ctx.client, DEMAIN, DIX_NEUF_HEURES, 60);
+    private final Reservation occupee = ctx.reserverPadel(ctx.client, DEMAIN, DIX_NEUF_HEURES, 90);
     private final Utilisateur omar = ctx.nouveauClient("Omar");
 
     private InscriptionAttente inscrire(Utilisateur qui) {
-        return service.inscrire(qui, TypeTerrain.PADEL, DEMAIN, DIX_NEUF_HEURES, 60);
+        return service.inscrire(qui, TypeTerrain.PADEL, DEMAIN, DIX_NEUF_HEURES, 90);
     }
 
     @Test
@@ -39,7 +39,7 @@ class ListeAttenteServiceTest {
 
         assertEquals("UC07", assertThrows(RegleMetierException.class, () -> inscrire(omar)).getRegle());
         assertEquals("UC07", assertThrows(RegleMetierException.class,
-                () -> service.inscrire(omar, TypeTerrain.PADEL, DEMAIN, LocalTime.of(10, 0), 60)).getRegle());
+                () -> service.inscrire(omar, TypeTerrain.PADEL, DEMAIN, LocalTime.of(10, 0), 90)).getRegle());
     }
 
     @Test
@@ -80,7 +80,7 @@ class ListeAttenteServiceTest {
         inscrire(ctx.etudiant);
         ctx.app.reservations().annuler(ctx.client, occupee.getId());
 
-        ctx.reserverPadel(ctx.etudiant, DEMAIN, DIX_NEUF_HEURES, 60);
+        ctx.reserverPadel(ctx.etudiant, DEMAIN, DIX_NEUF_HEURES, 90);
         assertTrue(service.inscriptionsDuClient(ctx.etudiant).isEmpty());
     }
 

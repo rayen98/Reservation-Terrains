@@ -6,9 +6,8 @@ import com.complexe.reservation.modele.Terrain;
 import com.complexe.reservation.vue.Dialogues;
 import com.complexe.reservation.vue.Saisie;
 import com.complexe.reservation.vue.VueVisiteur;
-import com.complexe.reservation.vue.VueVisiteur.CreneauxLibres;
+import com.complexe.reservation.vue.VueVisiteur.CreneauxTerrain;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import javafx.scene.Node;
 
@@ -21,28 +20,32 @@ public final class ControleurVisiteur {
     public ControleurVisiteur(Application app) {
         this.app = app;
         vue.boutonChercher().setOnAction(e -> Dialogues.executer(this::chercher));
-
-        Dialogues.executer(() -> {
-            List<Terrain> ouverts = app.terrains().lister().stream().filter(Terrain::isActif).toList();
-            List<TarifSaisonnier> periodes = app.tarifs().listerTarifsSaisonniers().stream()
-                    .filter(t -> !t.getDateFin().isBefore(LocalDate.now())).toList();
-            vue.afficherTarifs(ouverts, periodes);
-            chercher();
-        });
+        // Changer de date suffit : plus de type ni de durée à choisir.
+        vue.champDate().valueProperty().addListener((o, a, n) -> Dialogues.executer(this::chercher));
+        vue.boutonTarifs().setOnAction(e -> Dialogues.executer(this::tarifs));
+        Dialogues.executer(this::chercher);
     }
 
     public Node vue() {
         return vue.racine();
     }
 
+    private List<Terrain> terrainsOuverts() {
+        return app.terrains().lister().stream().filter(Terrain::isActif).toList();
+    }
+
+    /** Tous les terrains ouverts, padel et foot 5, avec l'état de chaque heure de début pour la date. */
     private void chercher() {
         LocalDate jour = Saisie.valeur(vue.champDate(), "Date");
-        int minutes = Saisie.valeur(vue.champDuree(), "Durée");
-        List<CreneauxLibres> parTerrain = new ArrayList<>();
-        for (Terrain terrain : app.terrains().listerActifs(Saisie.valeur(vue.champType(), "Type"))) {
-            parTerrain.add(new CreneauxLibres(terrain.getNom(),
-                    app.reservations().creneauxLibres(terrain.getId(), jour, minutes)));
-        }
+        List<CreneauxTerrain> parTerrain = terrainsOuverts().stream()
+                .map(t -> new CreneauxTerrain(t, app.reservations().creneaux(t.getId(), jour)))
+                .toList();
         vue.afficherCreneaux(jour, parTerrain);
+    }
+
+    private void tarifs() {
+        List<TarifSaisonnier> periodes = app.tarifs().listerTarifsSaisonniers().stream()
+                .filter(t -> !t.getDateFin().isBefore(LocalDate.now())).toList();
+        vue.ouvrirTarifs(terrainsOuverts(), periodes);
     }
 }

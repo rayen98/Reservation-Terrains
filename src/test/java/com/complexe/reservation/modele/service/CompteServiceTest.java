@@ -74,4 +74,40 @@ class CompteServiceTest {
         assertEquals(admin.getId(), comptes.creerGerantSiAbsent("Admin", "Complexe", "admin@gmail.com", "1234").getId());
         assertEquals(user.getId(), comptes.creerClientSiAbsent("User", "Démo", "user@gmail.com", "1234").getId());
     }
+
+    @Test
+    @DisplayName("Mon compte : le client change son nom, son e-mail, son téléphone et son profil")
+    void modifierMesInformations() {
+        comptes.modifierInformations(ctx.client, " Ben Salah ", "Sami", "Sami.BenSalah@gmail.com", "22111222",
+                Profil.ETUDIANT);
+
+        Utilisateur relu = comptes.trouver(ctx.client.getId());
+        assertEquals("Ben Salah", relu.getNom());
+        assertEquals("sami.bensalah@gmail.com", relu.getEmail());
+        assertEquals("22111222", relu.getTelephone());
+        assertEquals(Profil.ETUDIANT, relu.getProfil());
+        assertEquals("Sami Ben Salah", ctx.client.nomComplet(), "la session est à jour");
+        assertEquals(ctx.client.getId(), comptes.seConnecter("sami.bensalah@gmail.com", "secret1").getId());
+
+        assertEquals("COMPTE", refus(() -> comptes.modifierInformations(ctx.client, "Ben Salah", "Sami",
+                "lina@test.tn", null, Profil.NORMAL)));
+        assertEquals("COMPTE", refus(() -> comptes.modifierInformations(ctx.client, "", "Sami",
+                "sami@gmail.com", null, Profil.NORMAL)));
+        assertEquals("COMPTE", refus(() -> comptes.modifierInformations(ctx.client, "Ben Salah", "Sami",
+                "pas-un-email", null, Profil.NORMAL)));
+        assertEquals("RG12", refus(() -> comptes.modifierInformations(ctx.client, "Ben Salah", "Sami",
+                "sami@gmail.com", null, Profil.ABONNE)));
+    }
+
+    @Test
+    @DisplayName("Mon compte : changer de mot de passe demande l'ancien et une confirmation identique")
+    void changerMonMotDePasse() {
+        assertEquals("COMPTE", refus(() -> comptes.changerMotDePasse(ctx.client, "faux", "nouveau1", "nouveau1")));
+        assertEquals("COMPTE", refus(() -> comptes.changerMotDePasse(ctx.client, "secret1", "court", "court")));
+        assertEquals("COMPTE", refus(() -> comptes.changerMotDePasse(ctx.client, "secret1", "nouveau1", "autre12")));
+
+        comptes.changerMotDePasse(ctx.client, "secret1", "nouveau1", "nouveau1");
+        assertEquals(ctx.client.getId(), comptes.seConnecter("sami@test.tn", "nouveau1").getId());
+        assertEquals("UC02", refus(() -> comptes.seConnecter("sami@test.tn", "secret1")));
+    }
 }
