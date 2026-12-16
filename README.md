@@ -42,8 +42,8 @@ en « Terrain Padel A » / « Terrain Padel B ». Chaque étape ne s'exécute qu
 
 | Écran | Cas d'utilisation |
 |---|---|
-| Accueil (visiteur) | UC03 : on choisit seulement la date ; un bloc par terrain, heures de début en vert (libre), rouge (déjà réservé) ou gris (passé). Bouton « Découvrir nos tarifs » : tableau des prix d'un match et conditions point par point. Boutons UC01 Créer un compte, UC02 Se connecter |
-| Client > Réserver | UC04 : date + heure (8 h à 21 h 30), tous les terrains en vert (libre) ou rouge (réservé), sans choix du type ni de la durée ; UC05 récapitulatif du prix ; UC06 nombre de raquettes (padel) ou arbitre (foot 5) ; UC07 liste d'attente si tous les terrains du type sont pris ; UC18 chaque semaine |
+| Accueil (visiteur) | UC03 : on choisit seulement la date (calendrier, ou ◀ / ▶ pour un jour avant / après) ; un bloc par terrain, heures de début en vert (libre), rouge (déjà réservé) ou gris (passé). Bouton « Découvrir nos tarifs » : tableau des prix d'un match et conditions point par point. Boutons UC01 Créer un compte, UC02 Se connecter |
+| Client > Réserver | UC04 : on choisit seulement la date (calendrier, ou ◀ / ▶ pour un jour avant / après, d'aujourd'hui à la limite de 14 jours) ; un bloc par terrain avec toutes ses heures de début, en vert (libre), rouge (réservé) ou gris (passé) ; un clic sur une heure choisit le terrain et l'heure, sans choix du type ni de la durée ; UC05 récapitulatif du prix ; UC06 nombre de raquettes (padel) ou arbitre (foot 5) ; UC07 liste d'attente si tous les terrains du type sont pris ; UC18 chaque semaine |
 | Client > Mes réservations | UC10, RG15 modifier (fenêtre avec le nouveau prix), UC09 annuler (conditions affichées), suivi des listes d'attente |
 | Client > Mon compte | Modifier nom, prénom, e-mail, téléphone, profil (normal/étudiant) et mot de passe ; UC11 abonnement ; absences |
 | Client / Gérant > Notifications | UC17 journal des notifications |

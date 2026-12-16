@@ -3,27 +3,29 @@ package com.complexe.reservation.vue;
 import com.complexe.reservation.modele.Reservation;
 import com.complexe.reservation.modele.Terrain;
 import com.complexe.reservation.modele.TypeTerrain;
+import com.complexe.reservation.modele.service.Creneau;
 import com.complexe.reservation.modele.util.Format;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
-import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.VBox;
 
 /**
  * Vue UC04 Réserver un créneau, UC05 prix, UC06 options, UC07 liste d'attente (scénario A1),
- * UC18 réservation récurrente. Le client choisit seulement la date et l'heure (un match dure 90 minutes) :
- * tous les terrains s'affichent, en vert s'ils sont libres, en rouge s'ils sont déjà réservés.
+ * UC18 réservation récurrente. Le client choisit seulement la date : chaque terrain affiche toutes ses heures
+ * de début (un match dure 90 minutes), en vert si elles sont libres, en rouge si elles sont déjà réservées,
+ * en gris si elles sont passées. Un clic sur une heure choisit à la fois le terrain et l'heure.
  */
 public final class OngletReserver extends Onglet {
 
@@ -31,15 +33,14 @@ public final class OngletReserver extends Onglet {
     public static final LocalTime PREMIERE_HEURE = LocalTime.of(8, 0);
     public static final LocalTime DERNIERE_HEURE = LocalTime.of(21, 30);
 
-    /** Un terrain et sa disponibilité à l'heure choisie. */
-    public record TerrainDispo(Terrain terrain, boolean libre) {
+    /** Une heure de début sur un terrain, choisie par le client (libre ou déjà réservée). */
+    public record CreneauChoisi(Terrain terrain, LocalTime heure, boolean libre) {
     }
 
-    private final DatePicker date = Saisie.date(LocalDate.now().plusDays(1));
-    private final ComboBox<LocalTime> heure = Saisie.heures(PREMIERE_HEURE, DERNIERE_HEURE, LocalTime.of(18, 0));
-    private final Button chercher = Composants.boutonPrincipal("Voir les terrains");
-    private final ListView<TerrainDispo> terrains = new ListView<>();
-    private final Label resultat = new Label();
+    private final SelecteurJour jour = new SelecteurJour(Reservation.JOURS_RESERVATION_MAX);
+    private final Label titreJour = Composants.titre("");
+    private final VBox cartes = new VBox(12);
+    private final ToggleGroup groupeCreneaux = new ToggleGroup();
     private final Label etatTerrain = new Label();
     private final Button attente = Composants.bouton("M'inscrire en liste d'attente");
     private final Spinner<Integer> joueurs = new Spinner<>();
@@ -56,21 +57,6 @@ public final class OngletReserver extends Onglet {
     public OngletReserver() {
         super("Réserver");
 
-        terrains.setCellFactory(liste -> new ListCell<>() {
-            @Override
-            protected void updateItem(TerrainDispo t, boolean vide) {
-                super.updateItem(t, vide);
-                getStyleClass().removeAll("terrain-libre", "terrain-reserve");
-                if (vide || t == null) {
-                    setText(null);
-                    return;
-                }
-                setText(t.terrain().getNom() + " (" + t.terrain().getType().getLibelle() + ")  -  "
-                        + (t.libre() ? "libre" : "déjà réservé"));
-                getStyleClass().add(t.libre() ? "terrain-libre" : "terrain-reserve");
-            }
-        });
-        terrains.setPlaceholder(new Label("Choisissez la date et l'heure, puis « Voir les terrains »"));
         recapitulatif.setEditable(false);
         recapitulatif.setPrefRowCount(6);
         attente.setVisible(false);
@@ -83,15 +69,8 @@ public final class OngletReserver extends Onglet {
         }
         raquettes.setEditable(false);
         joueurs.setEditable(false);
-
-        // Réactions purement visuelles : changer la date ou l'heure efface la recherche précédente.
-        date.valueProperty().addListener((o, a, n) -> reinitialiser());
-        heure.valueProperty().addListener((o, a, n) -> reinitialiser());
         joueurs.valueProperty().addListener((o, a, n) -> limiterRaquettes());
         adapterAuType(null);
-
-        GridPane criteres = Composants.formulaire();
-        criteres.addRow(0, new Label("Date"), date, new Label("Heure de début"), heure, chercher);
 
         GridPane details = Composants.formulaire();
         details.addRow(0, new Label("Nombre de joueurs"), joueurs, aideJoueurs);
@@ -100,15 +79,14 @@ public final class OngletReserver extends Onglet {
         details.addRow(3, recurrente, fin);
 
         ScrollPane defilement = new ScrollPane(Composants.page(
-                Composants.titre("1. Choisir la date et l'heure"),
-                criteres,
-                Composants.aide("Un match dure " + Reservation.DUREE_MATCH + " minutes. Heures de début de "
-                        + Format.heure(PREMIERE_HEURE) + " à " + Format.heure(DERNIERE_HEURE) + "."),
-                Composants.titre("2. Choisir le terrain"),
-                Composants.ligne(VueVisiteur.pastille("Libre", com.complexe.reservation.modele.service.Creneau.Etat.LIBRE),
-                        VueVisiteur.pastille("Déjà réservé", com.complexe.reservation.modele.service.Creneau.Etat.RESERVE),
-                        resultat),
-                terrains,
+                Composants.titre("1. Choisir la date"),
+                Composants.ligne(new Label("Date"), jour),
+                Composants.titre("2. Choisir le terrain et l'heure"),
+                Composants.aide("Un match dure " + Reservation.DUREE_MATCH + " minutes. Cliquez sur une heure de "
+                        + "début libre (en vert) : elle choisit à la fois le terrain et l'heure."),
+                Composants.legendeCreneaux(),
+                titreJour,
+                cartes,
                 etatTerrain,
                 attente,
                 Composants.titre("3. Joueurs et options"),
@@ -125,15 +103,12 @@ public final class OngletReserver extends Onglet {
     // ---- Champs lus par le contrôleur
 
     public DatePicker champDate() {
-        return date;
+        return jour.champDate();
     }
 
-    public ComboBox<LocalTime> champHeure() {
-        return heure;
-    }
-
-    public ListView<TerrainDispo> listeTerrains() {
-        return terrains;
+    /** Les heures de tous les terrains : une seule peut être choisie à la fois. */
+    public ToggleGroup groupeCreneaux() {
+        return groupeCreneaux;
     }
 
     public Spinner<Integer> champJoueurs() {
@@ -156,10 +131,6 @@ public final class OngletReserver extends Onglet {
         return fin;
     }
 
-    public Button boutonChercher() {
-        return chercher;
-    }
-
     public Button boutonAttente() {
         return attente;
     }
@@ -168,45 +139,76 @@ public final class OngletReserver extends Onglet {
         return confirmer;
     }
 
-    /** Terrain choisi dans la liste (libre ou non), ou null. */
-    public TerrainDispo terrainChoisi() {
-        return terrains.getSelectionModel().getSelectedItem();
+    /** Heure choisie sur un terrain (libre ou non), ou null. */
+    public CreneauChoisi creneauChoisi() {
+        return groupeCreneaux.getSelectedToggle() == null ? null
+                : (CreneauChoisi) groupeCreneaux.getSelectedToggle().getUserData();
     }
 
     // ---- Affichage
 
-    /** UC04 étapes 1-2 : tous les terrains, libres en vert, réservés en rouge. Le premier libre est présélectionné. */
-    public void afficherTerrains(List<TerrainDispo> liste) {
-        terrains.getItems().setAll(liste);
-        terrains.setPrefHeight(Math.max(1, liste.size()) * 30 + 4);
-        long libres = liste.stream().filter(TerrainDispo::libre).count();
-        resultat.setText(libres + " terrain(s) libre(s) sur " + liste.size());
-        liste.stream().filter(TerrainDispo::libre).findFirst()
-                .ifPresentOrElse(t -> terrains.getSelectionModel().select(t),
-                        () -> terrains.getSelectionModel().selectFirst());
+    /**
+     * UC04 étapes 1-2 : un bloc par terrain ouvert, avec toutes ses heures de début du jour. Les heures passées
+     * ne se choisissent pas. Si l'heure choisie avant le rechargement existe encore, elle reste choisie.
+     */
+    public void afficherCreneaux(LocalDate date, List<CreneauxTerrain> parTerrain) {
+        CreneauChoisi avant = creneauChoisi();
+        reinitialiser();
+        titreJour.setText("Le " + Format.date(date));
+        Composants.remplirCartes(cartes, parTerrain, this::boutonHeure);
+        if (avant != null) {
+            groupeCreneaux.getToggles().stream()
+                    .filter(t -> !((ToggleButton) t).isDisabled() && memeHeure((CreneauChoisi) t.getUserData(), avant))
+                    .findFirst()
+                    .ifPresent(t -> t.setSelected(true));
+        }
+    }
+
+    /** Une heure de début à cliquer ; une heure passée ne se choisit pas. */
+    private ToggleButton boutonHeure(Terrain terrain, Creneau c) {
+        ToggleButton bouton = new ToggleButton(Format.heure(c.heure()));
+        bouton.getStyleClass().addAll("creneau", switch (c.etat()) {
+            case LIBRE -> "creneau-libre";
+            case RESERVE -> "creneau-reserve";
+            case PASSE -> "creneau-passe";
+        });
+        bouton.setDisable(c.etat() == Creneau.Etat.PASSE);
+        bouton.setUserData(new CreneauChoisi(terrain, c.heure(), c.estLibre()));
+        bouton.setToggleGroup(groupeCreneaux);
+        return bouton;
+    }
+
+    private static boolean memeHeure(CreneauChoisi a, CreneauChoisi b) {
+        return a.terrain().getId().equals(b.terrain().getId()) && a.heure().equals(b.heure());
     }
 
     /**
      * Adapte les champs au terrain choisi : padel 2 à 4 joueurs et raquettes, foot 5 exactement 10 joueurs
-     * et arbitre. Un terrain rouge ne peut pas être confirmé ; la liste d'attente est proposée si tous les
-     * terrains de ce type sont pris.
+     * et arbitre. Une heure rouge ne peut pas être confirmée ; la liste d'attente est proposée si tous les
+     * terrains de ce type sont pris à cette heure.
      */
-    public void afficherTerrainChoisi(TerrainDispo choix, boolean typeComplet) {
+    public void afficherCreneauChoisi(CreneauChoisi choix, boolean typeComplet) {
         adapterAuType(choix == null ? null : choix.terrain());
         attente.setVisible(false);
+        etatTerrain.getStyleClass().removeAll("succes", "erreur");
         if (choix == null) {
             etatTerrain.setText("");
-        } else if (choix.libre()) {
-            etatTerrain.setText(choix.terrain().getNom() + " est libre à cette heure.");
+            return;
+        }
+        String ou = choix.terrain().getNom() + " à " + Format.heure(choix.heure());
+        if (choix.libre()) {
+            etatTerrain.setText("Choisi : " + ou + ".");
+            etatTerrain.getStyleClass().add("succes");
         } else if (typeComplet) {
-            etatTerrain.setText(choix.terrain().getNom() + " est déjà réservé, comme tous les terrains de "
+            etatTerrain.setText(ou + " est déjà réservé, comme tous les terrains de "
                     + choix.terrain().getType().getLibelle().toLowerCase() + " à cette heure.");
+            etatTerrain.getStyleClass().add("erreur");
             attente.setText("M'inscrire en liste d'attente (" + choix.terrain().getType().getLibelle() + ", "
-                    + Format.heure(heure.getValue()) + ")");
+                    + Format.heure(choix.heure()) + ")");
             attente.setVisible(true);
         } else {
-            etatTerrain.setText(choix.terrain().getNom() + " est déjà réservé à cette heure : choisissez un "
-                    + "terrain en vert.");
+            etatTerrain.setText(ou + " est déjà réservé : choisissez une heure en vert.");
+            etatTerrain.getStyleClass().add("erreur");
         }
     }
 
@@ -225,9 +227,11 @@ public final class OngletReserver extends Onglet {
     }
 
     public void reinitialiser() {
-        terrains.getItems().clear();
+        groupeCreneaux.selectToggle(null);
+        groupeCreneaux.getToggles().clear();
+        cartes.getChildren().clear();
+        titreJour.setText("");
         recapitulatif.clear();
-        resultat.setText("");
         etatTerrain.setText("");
         attente.setVisible(false);
         confirmer.setDisable(true);

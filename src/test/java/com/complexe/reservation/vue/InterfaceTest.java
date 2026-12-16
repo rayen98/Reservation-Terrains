@@ -9,9 +9,11 @@ import com.complexe.reservation.controleur.ControleurGerant;
 import com.complexe.reservation.controleur.ControleurVisiteur;
 import com.complexe.reservation.modele.Application;
 import com.complexe.reservation.modele.Profil;
+import com.complexe.reservation.modele.Reservation;
 import com.complexe.reservation.modele.TypeTerrain;
 import com.complexe.reservation.modele.Utilisateur;
 import com.complexe.reservation.modele.service.DemandeReservation;
+import com.complexe.reservation.modele.util.Format;
 import com.complexe.reservation.support.EnvoyeurEmailMemoire;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -30,7 +32,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
-import javafx.scene.control.ListView;
+import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
@@ -99,7 +101,8 @@ class InterfaceTest {
             TabPane onglets = (TabPane) new ControleurClient(app, client, () -> { }).vue();
             ouvrirTous(onglets);
             Tab reserver = onglets.getTabs().getFirst();
-            bouton(reserver, "Voir les terrains").fire();
+            noeud(reserver, DatePicker.class).setValue(LocalDate.now().plusDays(1));
+            creneau(reserver, TypeTerrain.PADEL, LocalTime.of(18, 0)).fire();
             bouton(reserver, "Confirmer la réservation").fire();
             ouvrirTous(onglets);
         });
@@ -138,11 +141,11 @@ class InterfaceTest {
             Tab planning = onglets.getTabs().getFirst();
             DatePicker jour = noeud(planning, DatePicker.class);
             @SuppressWarnings("unchecked")
-            TableView<com.complexe.reservation.modele.Reservation> table = noeud(planning, TableView.class);
+            TableView<Reservation> table = noeud(planning, TableView.class);
 
             // Un seul tableau, trié par date puis heure, sans flèches jour par jour.
             assertEquals(List.of(demain, demain, dans3Jours),
-                    table.getItems().stream().map(com.complexe.reservation.modele.Reservation::getDate).toList());
+                    table.getItems().stream().map(Reservation::getDate).toList());
             assertEquals(LocalTime.of(14, 0), table.getItems().getFirst().getHeureDebut());
             assertTrue(noeuds(planning.getContent())
                     .noneMatch(n -> n instanceof Button b && (b.getText().equals("▶") || b.getText().equals("◀"))));
@@ -231,8 +234,35 @@ class InterfaceTest {
     }
 
     @Test
-    @DisplayName("Réserver : terrain déjà réservé en rouge, le libre en vert ; foot 5 à 10 joueurs")
-    void reserverTerrainsRougesEtVerts() throws Exception {
+    @DisplayName("Accueil : ◀ / ▶ changent le jour affiché ; pas avant aujourd'hui")
+    void accueilJourPrecedentSuivant() throws Exception {
+        LocalDate aujourdhui = LocalDate.now();
+        surFx(() -> {
+            Node accueil = new ControleurVisiteur(app).vue();
+            DatePicker date = noeuds(accueil).filter(DatePicker.class::isInstance).map(DatePicker.class::cast)
+                    .findFirst().orElseThrow();
+            Button precedent = boutonDans(accueil, "◀");
+            assertTrue(precedent.isDisabled(), "on ne recule pas avant aujourd'hui");
+
+            boutonDans(accueil, "▶").fire();
+            assertEquals(aujourdhui.plusDays(1), date.getValue());
+            assertTrue(noeuds(accueil).anyMatch(n -> n instanceof Label l
+                    && l.getText().equals("Le " + Format.date(aujourdhui.plusDays(1)))),
+                    "les disponibilités du lendemain s'affichent");
+            precedent.fire();
+            assertEquals(aujourdhui, date.getValue());
+        });
+        assertEquals(List.of(), erreurs);
+    }
+
+    private static Button boutonDans(Node racine, String texte) {
+        return noeuds(racine).filter(n -> n instanceof Button b && texte.equals(b.getText())).map(Button.class::cast)
+                .findFirst().orElseThrow(() -> new AssertionError("Bouton introuvable : " + texte));
+    }
+
+    @Test
+    @DisplayName("Réserver : seulement la date ; chaque terrain montre ses heures en vert / rouge, un clic choisit")
+    void reserverParDateSeulement() throws Exception {
         LocalDate demain = LocalDate.now().plusDays(1);
         int padelId = app.terrains().lister().getFirst().getId();
         app.reservations().reserver(client, new DemandeReservation(padelId, demain, LocalTime.of(18, 0), 90, 4, 0,
@@ -241,17 +271,72 @@ class InterfaceTest {
         surFx(() -> {
             TabPane onglets = (TabPane) new ControleurClient(app, client, () -> { }).vue();
             Tab reserver = onglets.getTabs().getFirst();
-            bouton(reserver, "Voir les terrains").fire();
-            @SuppressWarnings("unchecked")
-            ListView<OngletReserver.TerrainDispo> liste = noeud(reserver, ListView.class);
-            assertEquals(List.of(false, true), liste.getItems().stream().map(OngletReserver.TerrainDispo::libre)
-                    .toList(), "padel réservé (rouge), foot libre (vert)");
-            assertEquals(TypeTerrain.FOOT5, liste.getSelectionModel().getSelectedItem().terrain().getType());
+            assertTrue(noeuds(reserver.getContent()).noneMatch(n -> n instanceof ComboBox), "plus de liste Heure");
+            noeud(reserver, DatePicker.class).setValue(demain); // changer la date suffit
+
+            ToggleButton padel18h = creneau(reserver, TypeTerrain.PADEL, LocalTime.of(18, 0));
+            ToggleButton foot18h = creneau(reserver, TypeTerrain.FOOT5, LocalTime.of(18, 0));
+            assertTrue(padel18h.getStyleClass().contains("creneau-reserve"), "padel déjà réservé : rouge");
+            assertTrue(foot18h.getStyleClass().contains("creneau-libre"), "foot libre : vert");
+            assertTrue(creneau(reserver, TypeTerrain.PADEL, LocalTime.of(20, 0)).getStyleClass()
+                    .contains("creneau-libre"));
+
+            // Heure rouge : pas de confirmation ; c'est le seul padel, la liste d'attente est proposée.
+            padel18h.fire();
+            assertTrue(bouton(reserver, "Confirmer la réservation").isDisabled());
+            assertTrue(bouton(reserver, "M'inscrire en liste d'attente (Padel, 18:00)").isVisible());
+
+            foot18h.fire();
             bouton(reserver, "Confirmer la réservation").fire();
+            assertTrue(creneau(reserver, TypeTerrain.FOOT5, LocalTime.of(18, 0)).getStyleClass()
+                    .contains("creneau-reserve"), "l'heure réservée passe en rouge");
         });
 
         assertEquals(List.of(), erreurs);
-        assertEquals(10, app.reservations().reservationsDuClient(client).getLast().getNbJoueurs());
+        Reservation derniere = app.reservations().reservationsDuClient(client).getLast();
+        assertEquals(10, derniere.getNbJoueurs());
+        assertEquals(LocalTime.of(18, 0), derniere.getHeureDebut());
+        assertEquals(demain, derniere.getDate());
+    }
+
+    @Test
+    @DisplayName("Réserver : ◀ / ▶ changent la date d'un jour ; pas avant aujourd'hui ni après la limite de 14 jours")
+    void reserverJourPrecedentSuivant() throws Exception {
+        surFx(() -> {
+            TabPane onglets = (TabPane) new ControleurClient(app, client, () -> { }).vue();
+            Tab reserver = onglets.getTabs().getFirst();
+            onglets.getSelectionModel().select(reserver);
+            DatePicker date = noeud(reserver, DatePicker.class);
+            Button precedent = bouton(reserver, "◀");
+            Button suivant = bouton(reserver, "▶");
+            LocalDate aujourdhui = LocalDate.now();
+
+            date.setValue(aujourdhui);
+            assertTrue(precedent.isDisabled(), "on ne recule pas avant aujourd'hui");
+            suivant.fire();
+            assertEquals(aujourdhui.plusDays(1), date.getValue());
+            suivant.fire();
+            assertEquals(aujourdhui.plusDays(2), date.getValue());
+            precedent.fire();
+            assertEquals(aujourdhui.plusDays(1), date.getValue());
+            assertTrue(noeuds(reserver.getContent()).anyMatch(n -> n.getStyleClass().contains("creneau-libre")),
+                    "les heures du nouveau jour s'affichent");
+
+            date.setValue(aujourdhui.plusDays(Reservation.JOURS_RESERVATION_MAX));
+            assertTrue(suivant.isDisabled(), "pas au-delà de la limite de réservation");
+            assertTrue(!precedent.isDisabled());
+        });
+        assertEquals(List.of(), erreurs);
+    }
+
+    /** Bouton d'une heure de début sur le terrain du type donné, dans l'onglet Réserver. */
+    private static ToggleButton creneau(Tab reserver, TypeTerrain type, LocalTime heure) {
+        return noeuds(reserver.getContent())
+                .filter(n -> n instanceof ToggleButton b && b.getUserData() instanceof OngletReserver.CreneauChoisi c
+                        && c.terrain().getType() == type && c.heure().equals(heure))
+                .map(ToggleButton.class::cast)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Heure introuvable : " + type + " " + heure));
     }
 
     @Test
