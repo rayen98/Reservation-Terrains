@@ -10,6 +10,7 @@ import com.complexe.reservation.modele.Profil;
 import com.complexe.reservation.modele.Utilisateur;
 import com.complexe.reservation.support.Contexte;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -109,5 +110,62 @@ class CompteServiceTest {
         comptes.changerMotDePasse(ctx.client, "secret1", "nouveau1", "nouveau1");
         assertEquals(ctx.client.getId(), comptes.seConnecter("sami@test.tn", "nouveau1").getId());
         assertEquals("UC02", refus(() -> comptes.seConnecter("sami@test.tn", "secret1")));
+    }
+
+    @Test
+    @DisplayName("Gérant : liste des clients, modification, suspension puis réactivation")
+    void gererLesClients() {
+        assertEquals(List.of("Sami Ben Ali", "Lina Trabelsi"),
+                comptes.listerClients(ctx.gerant).stream().map(Utilisateur::nomComplet).toList());
+        assertEquals("UC02", refus(() -> comptes.listerClients(ctx.client)));
+
+        comptes.modifierClient(ctx.gerant, ctx.client.getId(), "Ben Ali", "Sami", "sami.pro@gmail.com", "",
+                Profil.ETUDIANT, "nouveau1");
+        Utilisateur relu = comptes.trouver(ctx.client.getId());
+        assertEquals("sami.pro@gmail.com", relu.getEmail());
+        assertEquals(Profil.ETUDIANT, relu.getProfil());
+        assertEquals(null, relu.getTelephone());
+        assertEquals(relu.getId(), comptes.seConnecter("sami.pro@gmail.com", "nouveau1").getId());
+
+        // Mot de passe vide : l'ancien est gardé ; trop court : refusé ; e-mail d'un autre compte : refusé.
+        comptes.modifierClient(ctx.gerant, ctx.client.getId(), "Ben Ali", "Sami", "sami.pro@gmail.com", null,
+                Profil.ETUDIANT, "");
+        assertEquals(relu.getId(), comptes.seConnecter("sami.pro@gmail.com", "nouveau1").getId());
+        assertEquals("COMPTE", refus(() -> comptes.modifierClient(ctx.gerant, ctx.client.getId(), "Ben Ali", "Sami",
+                "sami.pro@gmail.com", null, Profil.NORMAL, "123")));
+        assertEquals("COMPTE", refus(() -> comptes.modifierClient(ctx.gerant, ctx.client.getId(), "Ben Ali", "Sami",
+                "lina@test.tn", null, Profil.NORMAL, null)));
+        assertEquals("UC02", refus(() -> comptes.modifierClient(ctx.etudiant, ctx.client.getId(), "X", "Y",
+                "x@test.tn", null, Profil.NORMAL, null)));
+
+        comptes.suspendreCompte(ctx.gerant, ctx.client.getId());
+        assertEquals(List.of(ctx.client.getId()),
+                comptes.comptesSuspendus(ctx.gerant).stream().map(Utilisateur::getId).toList());
+        assertEquals("COMPTE", refus(() -> comptes.suspendreCompte(ctx.gerant, ctx.client.getId())));
+        comptes.reactiverCompte(ctx.gerant, ctx.client.getId());
+        assertTrue(comptes.comptesSuspendus(ctx.gerant).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Rôle gérant : seul un gérant connecté crée un gérant ; les comptes gérants restent hors de la liste")
+    void creerUnCompteGerant() {
+        Utilisateur nouveau = comptes.creerGerant(ctx.gerant, "Jaziri", "Omar", "Omar@gmail.com", "22333444",
+                "gerant2");
+
+        assertTrue(comptes.seConnecter("omar@gmail.com", "gerant2").estGerant());
+        assertEquals(2, comptes.listerGerants(ctx.gerant).size());
+        assertTrue(comptes.listerClients(ctx.gerant).stream().noneMatch(Utilisateur::estGerant));
+        assertEquals("UC02", refus(() -> comptes.creerGerant(ctx.client, "Pirate", "Pirate", "p@gmail.com", null,
+                "pirate1")));
+        assertEquals("COMPTE", refus(() -> comptes.creerGerant(ctx.gerant, "Autre", "Omar", "omar@gmail.com", null,
+                "gerant3")));
+        assertEquals("COMPTE", refus(() -> comptes.creerGerant(ctx.gerant, "Court", "Mdp", "c@gmail.com", null,
+                "123")));
+        // Un gérant ne se modifie ni ne se suspend depuis la liste des clients.
+        assertEquals("COMPTE", refus(() -> comptes.suspendreCompte(ctx.gerant, nouveau.getId())));
+        assertEquals("COMPTE", refus(() -> comptes.modifierClient(ctx.gerant, nouveau.getId(), "Jaziri", "Omar",
+                "omar@gmail.com", null, null, null)));
+        // L'inscription publique crée toujours un client.
+        assertTrue(!comptes.creerCompte("Visiteur", "Ali", "ali@gmail.com", null, "secret", null).estGerant());
     }
 }

@@ -327,6 +327,14 @@ public class ReservationService {
                 .toList();
     }
 
+    /** Liste des clients du gérant : nombre de réservations de chaque client (hors annulées), par identifiant. */
+    public java.util.Map<Integer, Long> nombreReservationsParClient(Utilisateur gerant) {
+        Autorisation.exigerGerant(gerant);
+        return reservations.trouverTous().stream()
+                .filter(r -> r.getStatut() != StatutReservation.ANNULEE)
+                .collect(Collectors.groupingBy(Reservation::getClientId, Collectors.counting()));
+    }
+
     /** Planning du jour pour le gérant. */
     public List<Reservation> planning(Utilisateur gerant, LocalDate date) {
         Autorisation.exigerGerant(gerant);

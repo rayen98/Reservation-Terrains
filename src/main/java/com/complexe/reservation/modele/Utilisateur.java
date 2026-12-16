@@ -80,6 +80,11 @@ public class Utilisateur {
         nbAbsences = 0;
     }
 
+    /** Le gérant suspend un compte client (comportement abusif, impayés...) ; il le réactivera plus tard. */
+    public void suspendre() {
+        suspendu = true;
+    }
+
     /** Mon compte : le client met à jour ses informations (déjà vérifiées par CompteService). */
     public void modifierInformations(String nom, String prenom, String email, String telephone) {
         this.nom = nom;

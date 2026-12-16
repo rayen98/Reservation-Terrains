@@ -36,6 +36,7 @@ import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -252,6 +253,48 @@ class InterfaceTest {
         assertEquals(List.of(), erreurs);
         assertEquals("Ben Salah", app.comptes().trouver(client.getId()).getNom());
         assertEquals("Ben Salah", client.getNom(), "la session voit le nouveau nom");
+    }
+
+    @Test
+    @DisplayName("Gérant : onglet « Clients » avec filtres actifs / suspendus, suspendre puis réactiver")
+    void gerantListeDesClients() throws Exception {
+        app.comptes().creerCompte("Trabelsi", "Lina", "lina@test.tn", null, "secret", Profil.ETUDIANT);
+        surFx(() -> {
+            TabPane onglets = (TabPane) new ControleurGerant(app, gerant).vue();
+            Tab clients = onglets.getTabs().stream().filter(t -> t.getText().equals("Clients")).findFirst()
+                    .orElseThrow();
+            onglets.getSelectionModel().select(clients);
+            @SuppressWarnings("unchecked")
+            TableView<Utilisateur> table = noeud(clients, TableView.class);
+            assertEquals(2, table.getItems().size());
+            assertEquals("Comptes suspendus (0)", bouton(clients, ToggleButton.class, "Comptes suspendus (0)")
+                    .getText());
+
+            table.getSelectionModel().select(0);
+            bouton(clients, "Suspendre").fire();
+            bouton(clients, ToggleButton.class, "Comptes suspendus (1)").fire();
+            assertEquals(1, table.getItems().size());
+            assertEquals("Sami Ben Ali", table.getItems().getFirst().nomComplet());
+
+            table.getSelectionModel().select(0);
+            bouton(clients, "Réactiver").fire();
+            assertEquals(0, table.getItems().size());
+            bouton(clients, ToggleButton.class, "Gérants (1)").fire();
+            assertEquals(List.of(gerant.getId()), table.getItems().stream().map(Utilisateur::getId).toList());
+            table.getSelectionModel().select(0);
+            assertTrue(bouton(clients, "Modifier le compte").isDisabled(), "un gérant ne se modifie pas ici");
+        });
+
+        assertEquals(List.of(), erreurs);
+        assertTrue(app.comptes().comptesSuspendus(gerant).isEmpty());
+    }
+
+    private static <B extends javafx.scene.control.ButtonBase> B bouton(Tab tab, Class<B> type, String texte) {
+        return noeuds(tab.getContent())
+                .filter(n -> type.isInstance(n) && texte.equals(type.cast(n).getText()))
+                .map(type::cast)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Bouton introuvable : " + texte));
     }
 
     private static void ouvrirTous(TabPane onglets) {

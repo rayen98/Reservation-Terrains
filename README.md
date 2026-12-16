@@ -51,7 +51,7 @@ en « Terrain Padel A » / « Terrain Padel B ». Chaque étape ne s'exécute qu
 | Gérant > Remboursements | UC09 étape 5 : remboursement remis |
 | Gérant > Terrains et tarifs | UC14 terrains, UC15 prix de l'heure et des options |
 | Gérant > Tarifs saisonniers | UC19 |
-| Gérant > Comptes suspendus | UC20 |
+| Gérant > Clients | Liste de tous les comptes avec filtres « Tous les clients », « Comptes actifs », « Comptes suspendus », « Gérants » (nombre de comptes sur chaque bouton) ; modifier un client (nom, prénom, e-mail, téléphone, profil, nouveau mot de passe s'il l'a oublié) ; suspendre ; UC20 réactiver ; « Créer un compte gérant » pour un nouvel employé (un compte client ne change jamais de rôle) |
 | Gérant > Statistiques | UC16 |
 
 Toutes les actions passent par `Dialogues.executer` : une règle non respectée affiche son message
