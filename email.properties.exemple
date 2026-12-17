@@ -1,7 +1,12 @@
 # Copier ce fichier en "email.properties" (non versionné) pour activer l'envoi réel d'e-mails (UC17).
-# Exemple avec Gmail : activer la validation en 2 étapes puis créer un "mot de passe d'application".
+# Exemple avec Gmail : activer la validation en 2 étapes puis créer un "mot de passe d'application"
+# (https://myaccount.google.com/apppasswords), 16 lettres, à coller sans espaces.
 smtp.hote=smtp.gmail.com
 smtp.port=587
 smtp.utilisateur=adresse.du.complexe@gmail.com
 smtp.motDePasse=mot-de-passe-d-application
 smtp.expediteur=adresse.du.complexe@gmail.com
+# Facultatif : envoie TOUS les e-mails à cette adresse (le vrai destinataire est rappelé dans l'objet).
+# À garder tant que la base contient des comptes de test (client1@gmail.com…) pour ne pas écrire à des inconnus.
+# Laisser vide pour écrire aux vrais clients.
+smtp.redirigerVers=votre.adresse@gmail.com

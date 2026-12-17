@@ -3,7 +3,6 @@ package com.complexe.reservation.vue;
 import com.complexe.reservation.modele.Profil;
 import com.complexe.reservation.modele.Utilisateur;
 import com.complexe.reservation.modele.util.Format;
-import java.util.List;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -15,7 +14,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 
 /**
- * Vues UC02 S'authentifier et UC01 Créer un compte. L'action à exécuter au clic sur OK est fournie
+ * Vues UC02 S'authentifier, UC01 Créer un compte, et les comptes créés ou modifiés par le gérant. L'action à exécuter au clic sur OK est fournie
  * par le contrôleur ; en cas d'erreur, la fenêtre reste ouverte avec le motif.
  */
 public final class FenetresCompte {
@@ -39,31 +38,18 @@ public final class FenetresCompte {
                 () -> seConnecter.apply(email.getText(), motDePasse.getText()));
     }
 
-    /** @param creerCompte reçoit les champs saisis, renvoie le compte créé */
+    /** UC01 : un visiteur crée son compte client. @param creerCompte reçoit les champs saisis, renvoie le compte créé */
     public static Optional<Utilisateur> inscription(Function<Inscription, Utilisateur> creerCompte) {
-        TextField nom = new TextField();
-        TextField prenom = new TextField();
-        TextField email = new TextField();
-        TextField telephone = new TextField();
-        PasswordField motDePasse = new PasswordField();
-        PasswordField confirmation = new PasswordField();
-        ComboBox<Profil> profil = Saisie.liste(List.of(Profil.NORMAL, Profil.ETUDIANT), Profil::getLibelle,
-                Profil.NORMAL);
+        return formulaireCompte("Créer un compte", "Créer mon compte", true,
+                "Le profil étudiant donne -10 % en heures creuses. Pour un abonnement (-20 %), choisissez votre "
+                        + "créneau dans « Réserver » puis « M'abonner ».", creerCompte);
+    }
 
-        GridPane grille = Composants.formulaire();
-        grille.addRow(0, new Label("Nom"), nom);
-        grille.addRow(1, new Label("Prénom"), prenom);
-        grille.addRow(2, new Label("E-mail"), email);
-        grille.addRow(3, new Label("Téléphone"), telephone);
-        grille.addRow(4, new Label("Mot de passe"), motDePasse);
-        grille.addRow(5, new Label("Confirmation"), confirmation);
-        grille.addRow(6, new Label("Profil"), profil);
-        grille.add(Composants.aide("Le profil étudiant donne -10 % en heures creuses. Pour devenir abonné (-20 %), "
-                + "souscrivez un abonnement depuis votre compte."), 0, 7, 2, 1);
-
-        return fenetre("Créer un compte", "Créer mon compte", grille, () -> creerCompte.apply(
-                new Inscription(nom.getText(), prenom.getText(), email.getText(), telephone.getText(),
-                        motDePasse.getText(), confirmation.getText(), profil.getValue())));
+    /** Le gérant crée le compte d'un client, par exemple au comptoir ou au téléphone. */
+    public static Optional<Utilisateur> creationClient(Function<Inscription, Utilisateur> creer) {
+        return formulaireCompte("Créer un compte client", "Créer le compte client", true,
+                "Donnez le mot de passe au client : il pourra le changer dans « Mon compte ». "
+                        + "Le profil étudiant donne -10 % en heures creuses.", creer);
     }
 
     /** Champs de la fiche d'un client modifiée par le gérant ; un mot de passe vide garde l'ancien. */
@@ -103,12 +89,21 @@ public final class FenetresCompte {
 
     /** Le gérant crée le compte d'un nouveau gérant (un employé du complexe). */
     public static Optional<Utilisateur> creationGerant(Function<Inscription, Utilisateur> creer) {
+        return formulaireCompte("Créer un compte gérant", "Créer le compte gérant", false,
+                "Ce compte aura accès à tout l'espace gérant (planning, encaissements, terrains, tarifs, clients). "
+                        + "Donnez le mot de passe à l'employé en main propre.", creer);
+    }
+
+    /** Formulaire commun aux créations de compte ; le profil (normal ou étudiant) ne concerne que les clients. */
+    private static Optional<Utilisateur> formulaireCompte(String titre, String libelleOk, boolean avecProfil,
+                                                          String aide, Function<Inscription, Utilisateur> creer) {
         TextField nom = new TextField();
         TextField prenom = new TextField();
         TextField email = new TextField();
         TextField telephone = new TextField();
         PasswordField motDePasse = new PasswordField();
         PasswordField confirmation = new PasswordField();
+        ComboBox<Profil> profil = Saisie.profil(null);
 
         GridPane grille = Composants.formulaire();
         grille.addRow(0, new Label("Nom"), nom);
@@ -117,12 +112,14 @@ public final class FenetresCompte {
         grille.addRow(3, new Label("Téléphone"), telephone);
         grille.addRow(4, new Label("Mot de passe"), motDePasse);
         grille.addRow(5, new Label("Confirmation"), confirmation);
-        grille.add(Composants.aide("Ce compte aura accès à tout l'espace gérant (planning, encaissements, terrains, "
-                + "tarifs, clients). Donnez le mot de passe à l'employé en main propre."), 0, 6, 2, 1);
+        if (avecProfil) {
+            grille.addRow(6, new Label("Profil"), profil);
+        }
+        grille.add(Composants.aide(aide), 0, 7, 2, 1);
 
-        return fenetre("Créer un compte gérant", "Créer le compte gérant", grille, () -> creer.apply(
-                new Inscription(nom.getText(), prenom.getText(), email.getText(), telephone.getText(),
-                        motDePasse.getText(), confirmation.getText(), null)));
+        return fenetre(titre, libelleOk, grille, () -> creer.apply(new Inscription(nom.getText(), prenom.getText(),
+                email.getText(), telephone.getText(), motDePasse.getText(), confirmation.getText(),
+                avecProfil ? profil.getValue() : null)));
     }
 
     private static Optional<Utilisateur> fenetre(String titre, String libelleOk, GridPane contenu,

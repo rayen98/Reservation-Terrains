@@ -1,6 +1,7 @@
 package com.complexe.reservation.modele.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -45,6 +46,21 @@ class CompteServiceTest {
         assertEquals("UC01", refus(() -> comptes.creerCompte("H", "Nour", "pas-un-email", null, "secret", null)));
         assertEquals("UC01", refus(() -> comptes.creerCompte("H", "Nour", "n@test.tn", null, "123", null)));
         assertEquals("UC01", refus(() -> comptes.creerCompte("H", "Nour", "sami@test.tn", null, "secret", null)));
+    }
+
+    @Test
+    @DisplayName("Le gérant crée le compte d'un client (mêmes règles que l'inscription) ; un client ne le peut pas")
+    void gerantCreeUnClient() {
+        Utilisateur cree = comptes.creerClient(ctx.gerant, "Haddad", "Amine", "amine@test.tn", "22000000", "secret",
+                Profil.ETUDIANT);
+        assertFalse(cree.estGerant());
+        assertEquals(Profil.ETUDIANT, cree.getProfil());
+        assertEquals(cree.getId(), comptes.seConnecter("amine@test.tn", "secret").getId());
+
+        assertEquals("UC02", refus(() -> comptes.creerClient(ctx.client, "X", "Y", "x@test.tn", null, "secret",
+                Profil.NORMAL)));
+        assertEquals("UC01", refus(() -> comptes.creerClient(ctx.gerant, "X", "Y", "amine@test.tn", null, "secret",
+                Profil.NORMAL)), "e-mail déjà pris");
     }
 
     @Test

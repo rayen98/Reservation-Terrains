@@ -5,7 +5,6 @@ import com.complexe.reservation.modele.Utilisateur;
 import com.complexe.reservation.modele.util.Format;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -18,8 +17,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
-import javafx.scene.control.ToggleButton;
-import javafx.scene.control.ToggleGroup;
 
 /**
  * Vue du planning au comptoir : les réservations dans un seul tableau, triées par date, avec une séparation
@@ -44,8 +41,7 @@ public final class OngletPlanning extends Onglet {
 
     private static final DateTimeFormatter JOUR = DateTimeFormatter.ofPattern("EEEE dd/MM/yyyy", Locale.FRENCH);
 
-    private final ToggleGroup groupePeriodes = new ToggleGroup();
-    private final Map<Periode, ToggleButton> periodes = new EnumMap<>(Periode.class);
+    private final BoutonsChoix<Periode> periodes = new BoutonsChoix<>(List.of(Periode.values()), p -> p.libelle);
     private final DatePicker jour = Saisie.date(LocalDate.now());
     private final TableView<Reservation> table = Composants.table("Aucune réservation");
     private final Button aller = Composants.bouton("Aller");
@@ -62,20 +58,6 @@ public final class OngletPlanning extends Onglet {
 
     public OngletPlanning() {
         super("Planning");
-        for (Periode periode : Periode.values()) {
-            ToggleButton bouton = new ToggleButton(periode.libelle);
-            bouton.getStyleClass().add("filtre");
-            bouton.setToggleGroup(groupePeriodes);
-            bouton.setUserData(periode);
-            periodes.put(periode, bouton);
-        }
-        periodes.get(Periode.A_VENIR).setSelected(true);
-        // Une liste reste toujours choisie : recliquer sur le bouton actif ne le désélectionne pas.
-        groupePeriodes.selectedToggleProperty().addListener((obs, ancien, nouveau) -> {
-            if (nouveau == null && ancien != null) {
-                ancien.setSelected(true);
-            }
-        });
 
         TableColumn<Reservation, String> date = Composants.colonne("Date",
                 r -> premiereDuJour.getOrDefault(r.getId(), false) ? libelleJour(r.getDate()) : "");
@@ -110,8 +92,7 @@ public final class OngletPlanning extends Onglet {
         });
 
         setContent(Composants.page(
-                Composants.ligne(periodes.get(Periode.A_VENIR), periodes.get(Periode.HISTORIQUE),
-                        Composants.espace(), new Label("Aller au"), jour, aller, aujourdhui, actualiser),
+                Composants.ligne(periodes, Composants.espace(), new Label("Aller au"), jour, aller, aujourdhui, actualiser),
                 table,
                 Composants.ligne(encaisser, absence, annuler),
                 Composants.aide("« À venir » liste les réservations d'aujourd'hui et des jours suivants, "
@@ -134,23 +115,18 @@ public final class OngletPlanning extends Onglet {
 
     /** Liste choisie : « À venir » ou « Historique ». */
     public Periode periode() {
-        return groupePeriodes.getSelectedToggle() == null ? Periode.A_VENIR
-                : (Periode) groupePeriodes.getSelectedToggle().getUserData();
+        return periodes.valeur();
     }
 
     /** Le contrôleur recharge la liste quand le gérant passe de « À venir » à « Historique » et inversement. */
     public void surChangementPeriode(Runnable action) {
-        groupePeriodes.selectedToggleProperty().addListener((obs, ancien, nouveau) -> {
-            if (nouveau != null) {
-                Dialogues.executer(action);
-            }
-        });
+        periodes.surChangement(action);
     }
 
     /** Écrit le nombre de réservations sur chaque bouton, ex. « Historique (12) ». */
     public void afficherCompteurs(int aVenir, int historique) {
-        periodes.get(Periode.A_VENIR).setText(Periode.A_VENIR.libelle + " (" + aVenir + ")");
-        periodes.get(Periode.HISTORIQUE).setText(Periode.HISTORIQUE.libelle + " (" + historique + ")");
+        periodes.afficherNombre(Periode.A_VENIR, aVenir);
+        periodes.afficherNombre(Periode.HISTORIQUE, historique);
     }
 
     public Button boutonAller() {
