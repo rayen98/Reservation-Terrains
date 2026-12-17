@@ -12,6 +12,7 @@ import java.sql.Statement;
  * Chaque étape ne s'exécute qu'une fois : elle vérifie d'abord si la base est déjà à jour.
  * <ul>
  *   <li>colonne {@code reservation.nb_raquettes} : nombre de raquettes louées (une par joueur au plus) ;</li>
+ *   <li>colonne {@code recurrence.abonnement} : la récurrence est un abonnement d'un mois (4 semaines) ;</li>
  *   <li>noms des terrains de padel : « Padel 1 » devient « Terrain Padel A », « Padel 2 » devient « Terrain Padel B ».</li>
  * </ul>
  */
@@ -31,6 +32,12 @@ public final class MiseAJourBase {
                             + "AFTER nb_joueurs");
                     // Anciennes réservations « avec raquettes » : une raquette par joueur.
                     st.executeUpdate("UPDATE reservation SET nb_raquettes = nb_joueurs WHERE avec_raquettes = TRUE");
+                }
+            }
+            if (!colonneExiste(c, "recurrence", "abonnement")) {
+                try (Statement st = c.createStatement()) {
+                    st.executeUpdate("ALTER TABLE recurrence ADD COLUMN abonnement BOOLEAN NOT NULL DEFAULT FALSE "
+                            + "AFTER date_fin");
                 }
             }
             renommerTerrain(c, "Padel 1", "Terrain Padel A");

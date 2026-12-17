@@ -75,7 +75,7 @@ class CalculPrixTest {
         assertInstanceOf(TarifNormal.class, ctx.client.politiqueTarifaire(MARDI));
         assertInstanceOf(TarifEtudiant.class, ctx.etudiant.politiqueTarifaire(MARDI));
 
-        ctx.app.comptes().souscrireAbonnement(ctx.etudiant, 1);
+        ctx.etudiant.souscrireAbonnement(MARDI.plusWeeks(4)); // abonnement payé
         assertEquals(Profil.ABONNE, ctx.etudiant.getProfil());
         assertInstanceOf(TarifAbonne.class, ctx.etudiant.politiqueTarifaire(MARDI));
         // abonnement expiré : retour au tarif normal, pas au tarif étudiant

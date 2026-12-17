@@ -1,12 +1,14 @@
 package com.complexe.reservation.controleur;
 
 import com.complexe.reservation.modele.Application;
+import com.complexe.reservation.modele.Reservation;
 import com.complexe.reservation.modele.Utilisateur;
-import com.complexe.reservation.modele.util.Format;
+import com.complexe.reservation.modele.service.ReservationService;
 import com.complexe.reservation.vue.Dialogues;
 import com.complexe.reservation.vue.OngletCompte;
+import java.util.List;
 
-/** Mon compte : modifier ses informations et son mot de passe, UC11 Souscrire un abonnement. */
+/** Mon compte : modifier ses informations et son mot de passe, voir son abonnement (UC11). */
 public final class ControleurCompte extends ControleurOnglet {
 
     private final OngletCompte vue;
@@ -19,12 +21,13 @@ public final class ControleurCompte extends ControleurOnglet {
         this.apresModification = apresModification;
         lier(vue.boutonEnregistrer(), this::enregistrer);
         lier(vue.boutonMotDePasse(), this::changerMotDePasse);
-        lier(vue.boutonSouscrire(), this::souscrire);
     }
 
     @Override
     protected void rafraichir() {
-        vue.afficher(app.comptes().trouver(utilisateur.getId()));
+        List<Reservation> aPayer = app.reservations().abonnementAPayer(utilisateur);
+        vue.afficher(app.comptes().trouver(utilisateur.getId()),
+                aPayer.isEmpty() ? null : ReservationService.resumeAbonnement(aPayer));
     }
 
     private void enregistrer() {
@@ -40,14 +43,5 @@ public final class ControleurCompte extends ControleurOnglet {
                 vue.champNouveauMotDePasse().getText(), vue.champConfirmation().getText());
         vue.viderMotsDePasse();
         Dialogues.info("Votre mot de passe a été changé.");
-    }
-
-    private void souscrire() {
-        int nombre = vue.champMois().getValue();
-        if (Dialogues.confirmer("Souscrire un abonnement de " + nombre + " mois ?")) {
-            Utilisateur compte = app.comptes().souscrireAbonnement(utilisateur, nombre);
-            Dialogues.info("Vous êtes abonné jusqu'au " + Format.date(compte.getDateFinAbonnement()) + ".");
-            rafraichir();
-        }
     }
 }

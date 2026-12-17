@@ -140,3 +140,75 @@
 .compte-suspendu .table-cell {
     -fx-text-fill: #b71c1c;
 }
+
+/* Client, onglet Réserver : une heure de début par bouton, cliquable si elle n'est pas passée. */
+.toggle-button.creneau {
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-border-color: transparent;
+    -fx-border-width: 2;
+    -fx-padding: 3 10 3 10;
+    -fx-cursor: hand;
+}
+
+.toggle-button.creneau-libre {
+    -fx-background-color: #c8e6c9;
+    -fx-text-fill: #1b5e20;
+    -fx-font-weight: bold;
+}
+
+.toggle-button.creneau-libre:hover {
+    -fx-background-color: #a5d6a7;
+}
+
+.toggle-button.creneau-reserve {
+    -fx-background-color: #ffcdd2;
+    -fx-text-fill: #b71c1c;
+}
+
+.toggle-button.creneau-passe {
+    -fx-background-color: #e0e0e0;
+    -fx-text-fill: #757575;
+}
+
+.toggle-button.creneau:selected {
+    -fx-border-color: #1f4e79;
+    -fx-font-weight: bold;
+}
+
+.toggle-button.creneau-libre:selected {
+    -fx-background-color: #2e7d32;
+    -fx-text-fill: white;
+}
+
+/* Gérant, onglet Planning : toutes les réservations, séparées par jour. */
+.table-row-cell.planning-jour-pair {
+    -fx-background: -fx-control-inner-background;
+}
+
+.table-row-cell.planning-jour-impair {
+    -fx-background: #eaf1f8;
+}
+
+.table-row-cell.planning-jour-pair:selected, .table-row-cell.planning-jour-impair:selected {
+    -fx-background: -fx-selection-bar-non-focused;
+}
+
+.table-view:focused .table-row-cell.planning-jour-pair:selected,
+.table-view:focused .table-row-cell.planning-jour-impair:selected {
+    -fx-background: -fx-selection-bar;
+}
+
+.table-row-cell.planning-debut-jour {
+    -fx-border-color: #1f4e79 transparent transparent transparent;
+    -fx-border-width: 2 0 0 0;
+}
+
+.table-cell.colonne-jour {
+    -fx-font-weight: bold;
+    -fx-text-fill: #1f4e79;
+}
+
+.table-view:focused .table-row-cell:selected .table-cell.colonne-jour {
+    -fx-text-fill: white;
+}

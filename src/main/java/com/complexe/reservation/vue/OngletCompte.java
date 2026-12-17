@@ -10,13 +10,12 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 
 /**
  * Vue Mon compte : le client modifie ses informations (nom, prénom, e-mail, téléphone, profil) et son mot
- * de passe ; UC11 Souscrire un abonnement ; suivi des absences.
+ * de passe ; état de l'abonnement (UC11, souscrit depuis « Réserver ») ; suivi des absences.
  */
 public final class OngletCompte extends Onglet {
 
@@ -24,8 +23,7 @@ public final class OngletCompte extends Onglet {
     private final TextField prenom = new TextField();
     private final TextField email = new TextField();
     private final TextField telephone = new TextField();
-    private final ComboBox<Profil> profil = Saisie.liste(List.of(Profil.NORMAL, Profil.ETUDIANT), Profil::getLibelle,
-            Profil.NORMAL);
+    private final ComboBox<Profil> profil = Saisie.profil(null);
     private final Label abonnement = new Label();
     private final Button enregistrer = Composants.boutonPrincipal("Enregistrer mes informations");
 
@@ -35,11 +33,11 @@ public final class OngletCompte extends Onglet {
     private final Button changerMotDePasse = Composants.bouton("Changer le mot de passe");
 
     private final Label absences = new Label();
-    private final Spinner<Integer> mois = new Spinner<>(1, 12, 1);
-    private final Button souscrire = Composants.boutonPrincipal("Souscrire un abonnement");
+    private final Label etatAbonnement = new Label();
 
     public OngletCompte() {
         super("Mon compte");
+        etatAbonnement.setWrapText(true);
         for (TextField champ : List.of(nom, prenom, email, telephone, ancien, nouveau, confirmation)) {
             champ.setPrefColumnCount(22);
         }
@@ -67,9 +65,12 @@ public final class OngletCompte extends Onglet {
                 Composants.aide("Au moins 6 caractères."),
                 motDePasse,
                 Composants.titre("Abonnement"),
-                Composants.aide("L'abonnement donne -20 % sur le prix des terrains, à toute heure. Il remplace votre "
-                        + "profil actuel (un seul profil à la fois). S'il est encore actif, il est prolongé."),
-                Composants.ligne(new Label("Durée (mois)"), mois, souscrire),
+                Composants.aide("Un abonnement vous garantit un match par semaine pendant un mois : dans « Réserver », "
+                        + "choisissez votre terrain et votre heure, puis cliquez sur « M'abonner ». Les 4 matchs se "
+                        + "paient d'avance, en une fois, au comptoir, avec -20 %, et ne peuvent pas être annulés. "
+                        + "Une fois payé, l'abonnement donne -20 % sur toutes vos réservations jusqu'à sa fin. "
+                        + "Pour le renouveler, choisissez 4 nouveaux matchs à la fin du mois."),
+                etatAbonnement,
                 Composants.titre("Absences"),
                 absences));
         defilement.setFitToWidth(true);
@@ -116,30 +117,26 @@ public final class OngletCompte extends Onglet {
         return changerMotDePasse;
     }
 
-    public Spinner<Integer> champMois() {
-        return mois;
-    }
-
-    public Button boutonSouscrire() {
-        return souscrire;
-    }
-
-    public void afficher(Utilisateur compte) {
+    /**
+     * @param abonnementAPayer résumé de l'abonnement réservé mais pas encore payé, ou null s'il n'y en a pas
+     */
+    public void afficher(Utilisateur compte, String abonnementAPayer) {
         nom.setText(compte.getNom());
         prenom.setText(compte.getPrenom());
         email.setText(compte.getEmail());
         telephone.setText(compte.getTelephone() == null ? "" : compte.getTelephone());
-        boolean abonne = compte.getProfil() == Profil.ABONNE;
-        if (abonne) {
-            profil.getItems().setAll(Profil.ABONNE);
-        } else {
-            profil.getItems().setAll(Profil.NORMAL, Profil.ETUDIANT);
+        Saisie.afficherProfil(profil, compte);
+        boolean actif = compte.abonnementActif(LocalDate.now());
+        boolean termine = !actif && compte.getProfil() == Profil.ABONNE;
+        abonnement.setText(actif ? "jusqu'au " + Format.date(compte.getDateFinAbonnement())
+                : termine ? "abonnement terminé le " + Format.date(compte.getDateFinAbonnement()) : "");
+
+        String etat = actif ? "Abonné jusqu'au " + Format.date(compte.getDateFinAbonnement())
+                + " : -20 % sur toutes vos réservations." : "Aucun abonnement en cours.";
+        if (abonnementAPayer != null) {
+            etat += "\n\nAbonnement réservé, en attente de paiement : " + abonnementAPayer;
         }
-        profil.setValue(compte.getProfil());
-        profil.setDisable(abonne);
-        abonnement.setText(!abonne ? "" : compte.abonnementActif(LocalDate.now())
-                ? "jusqu'au " + Format.date(compte.getDateFinAbonnement())
-                : "expiré le " + Format.date(compte.getDateFinAbonnement()) + " : tarif normal");
+        etatAbonnement.setText(etat);
         absences.setText(compte.getNbAbsences() + " / " + Utilisateur.ABSENCES_AVANT_SUSPENSION
                 + (compte.isSuspendu() ? " - compte suspendu, adressez-vous au gérant" : ""));
     }

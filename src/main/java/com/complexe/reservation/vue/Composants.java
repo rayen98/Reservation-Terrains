@@ -1,6 +1,10 @@
 package com.complexe.reservation.vue;
 
+import com.complexe.reservation.modele.Terrain;
+import com.complexe.reservation.modele.service.Creneau;
 import java.util.Collection;
+import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
@@ -10,6 +14,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -55,6 +60,51 @@ final class Composants {
         table.setPrefHeight(hauteur);
         table.setMaxHeight(hauteur);
         VBox.setVgrow(table, Priority.NEVER);
+    }
+
+    /** Une heure de début en couleur : verte (libre), rouge (déjà réservée) ou grise (passée). */
+    static Label pastille(String texte, Creneau.Etat etat) {
+        Label pastille = new Label(texte);
+        pastille.getStyleClass().addAll("pastille", switch (etat) {
+            case LIBRE -> "pastille-libre";
+            case RESERVE -> "pastille-reservee";
+            case PASSE -> "pastille-passee";
+        });
+        return pastille;
+    }
+
+    /** Légende des couleurs des heures de début. */
+    static HBox legendeCreneaux() {
+        return ligne(pastille("Libre", Creneau.Etat.LIBRE), pastille("Déjà réservé", Creneau.Etat.RESERVE),
+                pastille("Passé", Creneau.Etat.PASSE));
+    }
+
+    /**
+     * Un bloc par terrain : son nom, le nombre d'heures libres, puis une case par heure de début.
+     * L'accueil y met des pastilles, l'onglet Réserver des boutons à cliquer.
+     */
+    static void remplirCartes(VBox cartes, List<CreneauxTerrain> parTerrain,
+                              BiFunction<Terrain, Creneau, Node> caseHeure) {
+        cartes.getChildren().clear();
+        for (CreneauxTerrain ligne : parTerrain) {
+            Terrain terrain = ligne.terrain();
+            long libres = ligne.creneaux().stream().filter(Creneau::estLibre).count();
+            Label nom = new Label(terrain.getNom() + " (" + terrain.getType().getLibelle() + ") : "
+                    + (libres == 0 ? "complet" : libres + " heure(s) de début libre(s)"));
+            nom.getStyleClass().add("nom-terrain");
+
+            FlowPane heures = new FlowPane(6, 6);
+            ligne.creneaux().forEach(c -> heures.getChildren().add(caseHeure.apply(terrain, c)));
+            if (ligne.creneaux().isEmpty()) {
+                heures.getChildren().add(new Label("Terrain fermé ce jour-là"));
+            }
+            VBox carte = new VBox(6, nom, heures);
+            carte.getStyleClass().add("carte-terrain");
+            cartes.getChildren().add(carte);
+        }
+        if (parTerrain.isEmpty()) {
+            cartes.getChildren().add(new Label("Aucun terrain n'est ouvert pour le moment."));
+        }
     }
 
     /** Option d'un terrain avec son unité : par raquette au padel, par match pour l'arbitre. */

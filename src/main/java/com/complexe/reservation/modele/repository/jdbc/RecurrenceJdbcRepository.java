@@ -21,7 +21,7 @@ public class RecurrenceJdbcRepository extends JdbcBase<Recurrence> implements Re
             return r; // une récurrence n'est pas modifiée après création
         }
         r.setId(inserer("INSERT INTO recurrence (client_id, terrain_id, jour_semaine, heure_debut, duree, date_debut, "
-                + "date_fin) VALUES (?,?,?,?,?,?,?)", ps -> {
+                + "date_fin, abonnement) VALUES (?,?,?,?,?,?,?,?)", ps -> {
             ps.setInt(1, r.getClientId());
             ps.setInt(2, r.getTerrainId());
             ps.setString(3, Recurrence.jourEnFrancais(r.getJourSemaine()));
@@ -29,6 +29,7 @@ public class RecurrenceJdbcRepository extends JdbcBase<Recurrence> implements Re
             ps.setInt(5, r.getDuree());
             ps.setObject(6, r.getDateDebut());
             ps.setObject(7, r.getDateFin());
+            ps.setBoolean(8, r.isAbonnement());
         }));
         return r;
     }
@@ -37,7 +38,8 @@ public class RecurrenceJdbcRepository extends JdbcBase<Recurrence> implements Re
     protected Recurrence lire(ResultSet rs) throws SQLException {
         return new Recurrence(rs.getInt("id"), rs.getInt("client_id"), rs.getInt("terrain_id"),
                 Recurrence.jourDepuisFrancais(rs.getString("jour_semaine")), rs.getObject("heure_debut", LocalTime.class),
-                rs.getInt("duree"), rs.getObject("date_debut", LocalDate.class), rs.getObject("date_fin", LocalDate.class));
+                rs.getInt("duree"), rs.getObject("date_debut", LocalDate.class), rs.getObject("date_fin", LocalDate.class),
+                rs.getBoolean("abonnement"));
     }
 
     @Override

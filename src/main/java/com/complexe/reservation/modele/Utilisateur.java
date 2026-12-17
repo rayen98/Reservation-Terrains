@@ -47,19 +47,24 @@ public class Utilisateur {
         return profil == Profil.ABONNE && dateFinAbonnement != null && !date.isAfter(dateFinAbonnement);
     }
 
-    /**
-     * Pattern Strategy : chaque client porte sa politique tarifaire, choisie selon son profil.
-     * Un abonnement expiré revient au tarif normal.
-     */
+    /** Profil qui s'applique à cette date : un abonnement terminé revient au profil normal. */
+    public Profil profilEnVigueur(LocalDate date) {
+        return profil == Profil.ABONNE && !abonnementActif(date) ? Profil.NORMAL : profil;
+    }
+
+    /** Pattern Strategy : chaque client porte sa politique tarifaire, choisie selon son profil à cette date. */
     public PolitiqueTarifaire politiqueTarifaire(LocalDate dateCreneau) {
-        return switch (profil) {
+        return switch (profilEnVigueur(dateCreneau)) {
             case NORMAL -> new TarifNormal();
             case ETUDIANT -> new TarifEtudiant();
-            case ABONNE -> abonnementActif(dateCreneau) ? new TarifAbonne() : new TarifNormal();
+            case ABONNE -> new TarifAbonne();
         };
     }
 
-    /** RG12 : souscrire un abonnement remplace le profil précédent (un seul profil à la fois). */
+    /**
+     * UC11 / RG12 : l'abonnement payé remplace le profil précédent (un seul profil à la fois) jusqu'à
+     * {@code dateFin} ; ensuite le client paie le tarif normal et peut redevenir étudiant.
+     */
     public void souscrireAbonnement(LocalDate dateFin) {
         this.profil = Profil.ABONNE;
         this.dateFinAbonnement = dateFin;

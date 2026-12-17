@@ -1,5 +1,7 @@
 package com.complexe.reservation.vue;
 
+import com.complexe.reservation.modele.Profil;
+import com.complexe.reservation.modele.Utilisateur;
 import com.complexe.reservation.modele.exception.RegleMetierException;
 import com.complexe.reservation.modele.util.Format;
 import java.math.BigDecimal;
@@ -26,6 +28,22 @@ public final class Saisie {
     private static final DateTimeFormatter FORMAT_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private Saisie() {
+    }
+
+    /** Liste des profils d'un client : normal ou étudiant, ou bien abonné et bloqué tant que l'abonnement dure. */
+    public static ComboBox<Profil> profil(Utilisateur compte) {
+        ComboBox<Profil> profil = liste(List.of(), Profil::getLibelle, null);
+        afficherProfil(profil, compte);
+        return profil;
+    }
+
+    /** RG12 : un abonné garde son profil jusqu'à la fin de l'abonnement ; ensuite il redevient normal ou étudiant. */
+    public static void afficherProfil(ComboBox<Profil> profil, Utilisateur compte) {
+        LocalDate aujourdhui = LocalDate.now();
+        boolean abonne = compte != null && compte.abonnementActif(aujourdhui);
+        profil.getItems().setAll(abonne ? List.of(Profil.ABONNE) : List.of(Profil.NORMAL, Profil.ETUDIANT));
+        profil.setValue(compte == null ? Profil.NORMAL : compte.profilEnVigueur(aujourdhui));
+        profil.setDisable(abonne);
     }
 
     public static <T> ComboBox<T> liste(Collection<T> valeurs, Function<T, String> libelle, T defaut) {

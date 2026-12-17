@@ -58,6 +58,7 @@ CREATE TABLE recurrence (
     duree        INT NOT NULL,
     date_debut   DATE NOT NULL,
     date_fin     DATE NOT NULL,
+    abonnement   BOOLEAN NOT NULL DEFAULT FALSE,
     CONSTRAINT fk_recurrence_client FOREIGN KEY (client_id) REFERENCES utilisateur (id),
     CONSTRAINT fk_recurrence_terrain FOREIGN KEY (terrain_id) REFERENCES terrain (id)
 ) ENGINE = InnoDB;

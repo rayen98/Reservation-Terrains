@@ -78,10 +78,8 @@ public final class FenetresCompte {
         TextField prenom = new TextField(client.getPrenom());
         TextField email = new TextField(client.getEmail());
         TextField telephone = new TextField(client.getTelephone() == null ? "" : client.getTelephone());
-        boolean abonne = client.getProfil() == Profil.ABONNE;
-        ComboBox<Profil> profil = Saisie.liste(abonne ? List.of(Profil.ABONNE) : List.of(Profil.NORMAL,
-                Profil.ETUDIANT), Profil::getLibelle, client.getProfil());
-        profil.setDisable(abonne);
+        ComboBox<Profil> profil = Saisie.profil(client);
+        boolean abonne = profil.isDisable();
         PasswordField motDePasse = new PasswordField();
         motDePasse.setPromptText("Laisser vide pour ne pas le changer");
 

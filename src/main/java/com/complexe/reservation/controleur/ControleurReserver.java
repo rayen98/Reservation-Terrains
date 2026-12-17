@@ -7,81 +7,99 @@ import com.complexe.reservation.modele.Terrain;
 import com.complexe.reservation.modele.TypeTerrain;
 import com.complexe.reservation.modele.Utilisateur;
 import com.complexe.reservation.modele.exception.RegleMetierException;
+import com.complexe.reservation.modele.service.Creneau;
 import com.complexe.reservation.modele.service.DemandeReservation;
+import com.complexe.reservation.modele.service.ReservationService;
 import com.complexe.reservation.modele.service.ResultatRecurrence;
 import com.complexe.reservation.modele.tarif.option.Prestation;
 import com.complexe.reservation.modele.util.Format;
+import com.complexe.reservation.vue.CreneauxTerrain;
 import com.complexe.reservation.vue.Dialogues;
 import com.complexe.reservation.vue.OngletReserver;
-import com.complexe.reservation.vue.OngletReserver.TerrainDispo;
+import com.complexe.reservation.vue.OngletReserver.CreneauChoisi;
 import com.complexe.reservation.vue.Saisie;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
 /**
  * UC04 Réserver un créneau, UC05 prix, UC06 options, UC07 liste d'attente (scénario A1),
- * UC18 réservation récurrente. Le client choisit la date et l'heure ; la durée est toujours de 90 minutes.
+ * UC18 réservation récurrente, UC11 abonnement. Le client choisit seulement la date, puis clique sur une heure d'un terrain ;
+ * la durée est toujours de 90 minutes.
  */
 public final class ControleurReserver extends ControleurOnglet {
 
     private final OngletReserver vue;
+    /** Jour et créneaux actuellement affichés (ceux sur lesquels le client clique). */
+    private LocalDate jourAffiche;
+    private List<CreneauxTerrain> creneauxAffiches = List.of();
 
     public ControleurReserver(OngletReserver vue, Application app, Utilisateur client) {
         super(vue, app, client);
         this.vue = vue;
 
-        vue.listeTerrains().getSelectionModel().selectedItemProperty()
-                .addListener((o, a, n) -> terrainChoisi(n));
+        vue.groupeCreneaux().selectedToggleProperty().addListener((o, a, n) -> creneauChoisi(vue.creneauChoisi()));
         vue.champJoueurs().valueProperty().addListener((o, a, n) -> majRecapitulatif());
         vue.champRaquettes().valueProperty().addListener((o, a, n) -> majRecapitulatif());
         vue.caseArbitre().selectedProperty().addListener((o, a, n) -> majRecapitulatif());
+        // Changer de date (calendrier, ◀ / ▶ ou date tapée) suffit : les disponibilités s'affichent aussitôt.
+        vue.champDate().valueProperty().addListener((o, a, n) -> {
+            if (n != null) {
+                Dialogues.executer(this::chercher);
+            }
+        });
 
-        lier(vue.boutonChercher(), this::chercher);
         lier(vue.boutonAttente(), this::inscrireEnAttente);
         lier(vue.boutonConfirmer(), this::confirmer);
+        lier(vue.boutonAbonner(), this::abonner);
     }
 
+    /** À chaque affichage de l'onglet, les disponibilités sont rechargées (l'heure choisie est gardée). */
     @Override
     protected void rafraichir() {
-        // les données sont chargées à la demande (bouton de recherche)
+        chercher();
     }
 
-    /** UC04 étapes 1-2 : tous les terrains ouverts, libres (vert) ou déjà réservés (rouge) à cette heure. */
+    /** UC04 étapes 1-2 : tous les terrains ouverts, avec l'état de chacune de leurs heures de début ce jour-là. */
     private void chercher() {
-        vue.reinitialiser();
-        LocalDate date = Saisie.valeur(vue.champDate(), "Date");
-        LocalTime heure = Saisie.valeur(vue.champHeure(), "Heure");
-        List<TerrainDispo> liste = app.terrains().lister().stream()
+        LocalDate jour = Saisie.valeur(vue.champDate(), "Date");
+        List<CreneauxTerrain> parTerrain = app.terrains().lister().stream()
                 .filter(Terrain::isActif)
-                .filter(t -> t.estOuvert(heure, Reservation.DUREE_MATCH))
-                .map(t -> new TerrainDispo(t, app.reservations().terrainLibre(t.getId(), date, heure)))
+                .map(t -> new CreneauxTerrain(t, app.reservations().creneaux(t.getId(), jour)))
                 .toList();
-        if (liste.isEmpty()) {
-            throw new RegleMetierException("RG02", "Aucun terrain n'est ouvert à cette heure");
-        }
-        vue.afficherTerrains(liste);
+        jourAffiche = jour;
+        creneauxAffiches = parTerrain;
+        vue.afficherCreneaux(jour, parTerrain);
     }
 
-    /** Adapte joueurs et options au terrain ; un terrain rouge propose la liste d'attente (UC07, A1). */
-    private void terrainChoisi(TerrainDispo choix) {
-        boolean typeComplet = choix != null && !choix.libre() && vue.listeTerrains().getItems().stream()
-                .filter(t -> t.terrain().getType() == choix.terrain().getType())
-                .noneMatch(TerrainDispo::libre);
-        vue.afficherTerrainChoisi(choix, typeComplet);
+    /** Adapte joueurs et options au terrain ; une heure rouge propose la liste d'attente (UC07, A1). */
+    private void creneauChoisi(CreneauChoisi choix) {
+        vue.afficherCreneauChoisi(choix, choix != null && !choix.libre() && typeComplet(choix));
         majRecapitulatif();
     }
 
-    private DemandeReservation demande() {
-        TerrainDispo choix = vue.terrainChoisi();
-        if (choix == null) {
-            throw new RegleMetierException("SAISIE", "Choisissez un terrain dans la liste");
+    /** Vrai si, à cette heure, aucun terrain du même type n'est libre. */
+    private boolean typeComplet(CreneauChoisi choix) {
+        return creneauxAffiches.stream()
+                .filter(l -> l.terrain().getType() == choix.terrain().getType())
+                .flatMap(l -> l.creneaux().stream())
+                .filter(c -> c.heure().equals(choix.heure()))
+                .noneMatch(Creneau::estLibre);
+    }
+
+    private CreneauChoisi choixObligatoire() {
+        CreneauChoisi choix = vue.creneauChoisi();
+        if (choix == null || jourAffiche == null) {
+            throw new RegleMetierException("SAISIE", "Cliquez d'abord sur une heure libre (en vert) d'un terrain");
         }
+        return choix;
+    }
+
+    private DemandeReservation demande() {
+        CreneauChoisi choix = choixObligatoire();
         Terrain terrain = choix.terrain();
         boolean padel = terrain.getType() == TypeTerrain.PADEL;
-        return new DemandeReservation(terrain.getId(), Saisie.valeur(vue.champDate(), "Date"),
-                Saisie.valeur(vue.champHeure(), "Heure"), Reservation.DUREE_MATCH,
+        return new DemandeReservation(terrain.getId(), jourAffiche, choix.heure(), Reservation.DUREE_MATCH,
                 vue.champJoueurs().getValue(),
                 padel ? vue.champRaquettes().getValue() : 0,
                 !padel && vue.caseArbitre().isSelected());
@@ -89,7 +107,7 @@ public final class ControleurReserver extends ControleurOnglet {
 
     /** UC04 étape 5 / UC05 : prix calculé selon le profil du client et les options. */
     private void majRecapitulatif() {
-        TerrainDispo choix = vue.terrainChoisi();
+        CreneauChoisi choix = vue.creneauChoisi();
         if (choix == null) {
             vue.effacerRecapitulatif();
             return;
@@ -128,18 +146,31 @@ public final class ControleurReserver extends ControleurOnglet {
         Dialogues.info(message + "\n\nLe paiement se fait sur place, en espèces, auprès du gérant, "
                 + "avant le début du match.");
         vue.caseRecurrente().setSelected(false);
-        vue.reinitialiser();
+        vue.groupeCreneaux().selectToggle(null);
+        chercher(); // l'heure réservée passe en rouge
     }
 
-    /** UC07 : inscription en liste d'attente quand tous les terrains du type sont pris. */
-    private void inscrireEnAttente() {
-        TerrainDispo choix = vue.terrainChoisi();
-        if (choix == null) {
-            throw new RegleMetierException("SAISIE", "Choisissez un terrain dans la liste");
+    /**
+     * UC11 : l'heure choisie, chaque semaine pendant 4 semaines, au tarif abonné. Les dates et le total sont
+     * montrés avant la confirmation ; le mois se paie d'avance au comptoir.
+     */
+    private void abonner() {
+        DemandeReservation demande = demande();
+        String resume = ReservationService.resumeAbonnement(app.reservations().devisAbonnement(utilisateur, demande));
+        if (Dialogues.confirmer("S'abonner pour un mois ?\n\n" + resume
+                + "\n\nLes matchs d'un abonnement ne peuvent être ni annulés ni modifiés.")) {
+            app.reservations().souscrireAbonnement(utilisateur, demande);
+            Dialogues.info("Abonnement réservé.\n\n" + resume);
+            vue.groupeCreneaux().selectToggle(null);
+            chercher(); // l'heure réservée passe en rouge
         }
+    }
+
+    /** UC07 : inscription en liste d'attente quand tous les terrains du type sont pris à cette heure. */
+    private void inscrireEnAttente() {
+        CreneauChoisi choix = choixObligatoire();
         InscriptionAttente inscription = app.listeAttente().inscrire(utilisateur, choix.terrain().getType(),
-                Saisie.valeur(vue.champDate(), "Date"), Saisie.valeur(vue.champHeure(), "Heure"),
-                Reservation.DUREE_MATCH);
+                jourAffiche, choix.heure(), Reservation.DUREE_MATCH);
         Dialogues.info("Vous êtes inscrit en liste d'attente, en position " + app.listeAttente().position(inscription)
                 + ".\nSi une place se libère, vous serez prévenu par notification et par e-mail, "
                 + "et vous aurez 30 minutes pour réserver.");

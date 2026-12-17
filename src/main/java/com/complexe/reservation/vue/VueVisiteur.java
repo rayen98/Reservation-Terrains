@@ -5,7 +5,6 @@ import com.complexe.reservation.modele.TarifSaisonnier;
 import com.complexe.reservation.modele.Terrain;
 import com.complexe.reservation.modele.TypeTerrain;
 import com.complexe.reservation.modele.Utilisateur;
-import com.complexe.reservation.modele.service.Creneau;
 import com.complexe.reservation.modele.tarif.CalculateurPrix;
 import com.complexe.reservation.modele.util.Format;
 import java.math.BigDecimal;
@@ -19,22 +18,16 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableView;
-import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 
 /**
  * Vue UC03 Consulter les disponibilités et les tarifs, sans être connecté (visiteur).
- * L'accueil montre tous les terrains pour la date choisie : chaque heure de début est verte (libre),
- * rouge (déjà réservée) ou grise (passée). Les tarifs s'ouvrent dans une fenêtre à part.
+ * L'accueil montre tous les terrains pour la date choisie (calendrier ou ◀ / ▶) : chaque heure de début est
+ * verte (libre), rouge (déjà réservée) ou grise (passée). Les tarifs s'ouvrent dans une fenêtre à part.
  */
 public final class VueVisiteur {
 
-    /** Créneaux d'un terrain pour la date choisie. */
-    public record CreneauxTerrain(Terrain terrain, List<Creneau> creneaux) {
-    }
-
-    private final DatePicker date = Saisie.date(LocalDate.now());
-    private final Button chercher = Composants.boutonPrincipal("Voir les disponibilités");
+    private final SelecteurJour jour = new SelecteurJour(Reservation.JOURS_RESERVATION_MAX);
     private final Button tarifs = Composants.bouton("Découvrir nos tarifs");
     private final Label titreJour = Composants.titre("");
     private final VBox resultats = new VBox(14);
@@ -44,11 +37,10 @@ public final class VueVisiteur {
         tarifs.getStyleClass().add("bouton-tarifs");
         VBox page = Composants.page(
                 Composants.titre("Disponibilités des terrains"),
-                Composants.ligne(new Label("Date"), date, chercher, Composants.espace(), tarifs),
+                Composants.ligne(new Label("Date"), jour, Composants.espace(), tarifs),
                 Composants.aide("Un match dure " + Reservation.DUREE_MATCH + " minutes. Chaque heure affichée est "
                         + "une heure de début de match."),
-                Composants.ligne(pastille("Libre", Creneau.Etat.LIBRE), pastille("Déjà réservé", Creneau.Etat.RESERVE),
-                        pastille("Passé", Creneau.Etat.PASSE)),
+                Composants.legendeCreneaux(),
                 titreJour,
                 resultats,
                 Composants.aide("Pour réserver, créez un compte ou connectez-vous (en haut à droite)."));
@@ -62,11 +54,7 @@ public final class VueVisiteur {
     }
 
     public DatePicker champDate() {
-        return date;
-    }
-
-    public Button boutonChercher() {
-        return chercher;
+        return jour.champDate();
     }
 
     public Button boutonTarifs() {
@@ -74,27 +62,10 @@ public final class VueVisiteur {
     }
 
     /** Un bloc par terrain ouvert : autant de blocs que de terrains, sans case vide. */
-    public void afficherCreneaux(LocalDate jour, List<CreneauxTerrain> parTerrain) {
-        titreJour.setText("Le " + Format.date(jour));
-        resultats.getChildren().clear();
-        for (CreneauxTerrain ligne : parTerrain) {
-            long libres = ligne.creneaux().stream().filter(Creneau::estLibre).count();
-            Label nom = new Label(ligne.terrain().getNom() + " (" + ligne.terrain().getType().getLibelle() + ") : "
-                    + (libres == 0 ? "complet" : libres + " heure(s) de début libre(s)"));
-            nom.getStyleClass().add("nom-terrain");
-
-            FlowPane heures = new FlowPane(6, 6);
-            ligne.creneaux().forEach(c -> heures.getChildren().add(pastille(Format.heure(c.heure()), c.etat())));
-            if (ligne.creneaux().isEmpty()) {
-                heures.getChildren().add(new Label("Terrain fermé ce jour-là"));
-            }
-            VBox carte = new VBox(6, nom, heures);
-            carte.getStyleClass().add("carte-terrain");
-            resultats.getChildren().add(carte);
-        }
-        if (parTerrain.isEmpty()) {
-            resultats.getChildren().add(new Label("Aucun terrain n'est ouvert pour le moment."));
-        }
+    public void afficherCreneaux(LocalDate date, List<CreneauxTerrain> parTerrain) {
+        titreJour.setText("Le " + Format.date(date));
+        Composants.remplirCartes(resultats, parTerrain,
+                (terrain, c) -> Composants.pastille(Format.heure(c.heure()), c.etat()));
     }
 
     /**
@@ -185,15 +156,5 @@ public final class VueVisiteur {
             bloc.getChildren().add(ligne);
         }
         return bloc;
-    }
-
-    static Label pastille(String texte, Creneau.Etat etat) {
-        Label pastille = new Label(texte);
-        pastille.getStyleClass().addAll("pastille", switch (etat) {
-            case LIBRE -> "pastille-libre";
-            case RESERVE -> "pastille-reservee";
-            case PASSE -> "pastille-passee";
-        });
-        return pastille;
     }
 }

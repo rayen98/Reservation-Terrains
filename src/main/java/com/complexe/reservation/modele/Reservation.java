@@ -254,8 +254,11 @@ public final class Reservation {
             return this;
         }
 
-        /** RG13 : la limite des 14 jours ne s'applique qu'à la première occurrence d'une récurrence. */
-        public Builder recurrence(int recurrenceId, boolean premiereOccurrence) {
+        /**
+         * RG13 : la limite des 14 jours ne s'applique qu'à la première occurrence d'une récurrence.
+         * {@code recurrenceId} est null pour un aperçu, quand la récurrence n'est pas encore enregistrée.
+         */
+        public Builder recurrence(Integer recurrenceId, boolean premiereOccurrence) {
             this.recurrenceId = recurrenceId;
             this.limiteAvanceIgnoree = !premiereOccurrence;
             return this;

@@ -3,10 +3,10 @@ package com.complexe.reservation.controleur;
 import com.complexe.reservation.modele.Application;
 import com.complexe.reservation.modele.TarifSaisonnier;
 import com.complexe.reservation.modele.Terrain;
+import com.complexe.reservation.vue.CreneauxTerrain;
 import com.complexe.reservation.vue.Dialogues;
 import com.complexe.reservation.vue.Saisie;
 import com.complexe.reservation.vue.VueVisiteur;
-import com.complexe.reservation.vue.VueVisiteur.CreneauxTerrain;
 import java.time.LocalDate;
 import java.util.List;
 import javafx.scene.Node;
@@ -19,8 +19,7 @@ public final class ControleurVisiteur {
 
     public ControleurVisiteur(Application app) {
         this.app = app;
-        vue.boutonChercher().setOnAction(e -> Dialogues.executer(this::chercher));
-        // Changer de date suffit : plus de type ni de durée à choisir.
+        // Changer de date (calendrier, ◀ / ▶ ou date tapée) suffit : plus de type ni de durée à choisir.
         vue.champDate().valueProperty().addListener((o, a, n) -> Dialogues.executer(this::chercher));
         vue.boutonTarifs().setOnAction(e -> Dialogues.executer(this::tarifs));
         Dialogues.executer(this::chercher);

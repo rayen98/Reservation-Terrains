@@ -13,7 +13,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * UC01 Créer un compte, UC02 S'authentifier, UC11 Souscrire un abonnement, UC20 Réactiver un compte,
+ * UC01 Créer un compte, UC02 S'authentifier, UC20 Réactiver un compte,
  * et la gestion des comptes par le gérant (liste des clients, modification, suspension, création d'un gérant).
  */
 public class CompteService {
@@ -46,7 +46,7 @@ public class CompteService {
 
     /**
      * Mon compte : le client modifie son nom, son prénom, son e-mail, son téléphone et son profil
-     * (normal ou étudiant ; un abonné garde son abonnement). L'e-mail doit rester unique.
+     * (normal ou étudiant ; un abonné garde son profil jusqu'à la fin de son abonnement). L'e-mail doit rester unique.
      * Le compte de la session est mis à jour lui aussi.
      */
     public Utilisateur modifierInformations(Utilisateur connecte, String nom, String prenom, String email,
@@ -84,25 +84,6 @@ public class CompteService {
         return utilisateurs.trouverParEmail(normaliser(email))
                 .filter(u -> MotDePasse.verifier(motDePasse, u.getMotDePasseHash()))
                 .orElseThrow(() -> new RegleMetierException("UC02", "E-mail ou mot de passe incorrect"));
-    }
-
-    /**
-     * UC11 / RG12 : le client devient abonné (son profil précédent est remplacé).
-     * Un abonnement encore actif est prolongé à partir de sa date de fin.
-     */
-    public Utilisateur souscrireAbonnement(Utilisateur connecte, int nombreMois) {
-        Autorisation.exigerConnecte(connecte);
-        Utilisateur client = trouver(connecte.getId()); // état à jour (absences, profil) avant modification
-        if (client.estGerant()) {
-            throw new RegleMetierException("UC11", "Seul un client peut souscrire un abonnement");
-        }
-        if (nombreMois < 1 || nombreMois > 12) {
-            throw new RegleMetierException("UC11", "La durée d'abonnement doit être comprise entre 1 et 12 mois");
-        }
-        LocalDate aujourdhui = LocalDate.now(horloge);
-        LocalDate depart = client.abonnementActif(aujourdhui) ? client.getDateFinAbonnement() : aujourdhui;
-        client.souscrireAbonnement(depart.plusMonths(nombreMois));
-        return utilisateurs.sauvegarder(client);
     }
 
     // ------------------------------------------------------------------ gestion des comptes par le gérant
@@ -243,7 +224,8 @@ public class CompteService {
         }
         Profil nouveauProfil = compte.getProfil();
         if (profil != null && profil != compte.getProfil()) {
-            if (compte.estGerant() || profil == Profil.ABONNE || compte.getProfil() == Profil.ABONNE) {
+            // Un abonnement expiré ne bloque plus le profil : le client redevient normal ou étudiant.
+            if (compte.estGerant() || profil == Profil.ABONNE || compte.abonnementActif(LocalDate.now(horloge))) {
                 throw new RegleMetierException("RG12", "Le profil abonné s'obtient en souscrivant un abonnement "
                         + "et se garde jusqu'à sa fin");
             }
