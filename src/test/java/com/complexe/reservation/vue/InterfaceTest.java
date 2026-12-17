@@ -157,6 +157,46 @@ class InterfaceTest {
     }
 
     @Test
+    @DisplayName("Observer : les statistiques à l'écran se mettent à jour seules après un paiement, plus après la déconnexion")
+    void statistiquesSuiventLesEvenements() throws Exception {
+        int padel = app.terrains().lister().getFirst().getId();
+        Reservation premier = app.reservations().reserver(client, new DemandeReservation(padel,
+                LocalDate.now().plusDays(1), LocalTime.of(10, 0), 90, 4, 0, false));
+        Reservation second = app.reservations().reserver(client, new DemandeReservation(padel,
+                LocalDate.now().plusDays(1), LocalTime.of(14, 0), 90, 4, 0, false));
+        AtomicReference<ControleurGerant> espace = new AtomicReference<>();
+        AtomicReference<Tab> stats = new AtomicReference<>();
+        surFx(() -> {
+            espace.set(new ControleurGerant(app, gerant));
+            TabPane onglets = (TabPane) espace.get().vue();
+            stats.set(onglets.getTabs().stream().filter(t -> t.getText().equals("Statistiques")).findFirst()
+                    .orElseThrow());
+            onglets.getSelectionModel().select(stats.get());
+        });
+        assertEquals(Format.montant(BigDecimal.ZERO), chiffreAffaires(stats.get()));
+
+        surFx(() -> app.reservations().encaisser(gerant, premier.getId()));
+        surFx(() -> { }); // laisse passer la mise à jour demandée par l'observateur
+        assertEquals(Format.montant(premier.getPrixTotal()), chiffreAffaires(stats.get()),
+                "le chiffre d'affaires change sans rouvrir l'onglet");
+
+        surFx(() -> espace.get().fermer()); // déconnexion
+        surFx(() -> app.reservations().encaisser(gerant, second.getId()));
+        surFx(() -> { });
+        assertEquals(Format.montant(premier.getPrixTotal()), chiffreAffaires(stats.get()),
+                "après la déconnexion, l'écran n'écoute plus");
+        assertEquals(List.of(), erreurs);
+    }
+
+    private static String chiffreAffaires(Tab stats) {
+        return noeuds(stats.getContent())
+                .filter(n -> n instanceof Label l && l.getStyleClass().contains("chiffre"))
+                .map(n -> ((Label) n).getText())
+                .reduce((premier, dernier) -> dernier) // la dernière carte est le chiffre d'affaires
+                .orElseThrow();
+    }
+
+    @Test
     @DisplayName("Clients : le gérant a un bouton pour créer le compte d'un client")
     void gerantCreeUnClient() throws Exception {
         surFx(() -> {

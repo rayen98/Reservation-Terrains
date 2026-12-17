@@ -16,6 +16,7 @@ public final class ControleurRemboursements extends ControleurOnglet {
     public ControleurRemboursements(OngletRemboursements vue, Application app, Utilisateur gerant) {
         super(vue, app, gerant);
         this.vue = vue;
+        suivreLesEvenements(); // une annulation payée ajoute un remboursement à remettre
         lier(vue.boutonRemis(), this::remis);
         lier(vue.boutonActualiser(), this::rafraichir);
     }

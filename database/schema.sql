@@ -73,7 +73,6 @@ CREATE TABLE reservation (
     duree            INT NOT NULL,
     nb_joueurs       INT NOT NULL,
     nb_raquettes     INT NOT NULL DEFAULT 0 COMMENT 'padel : une raquette par joueur au plus',
-    avec_raquettes   BOOLEAN NOT NULL DEFAULT FALSE,
     avec_arbitre     BOOLEAN NOT NULL DEFAULT FALSE,
     etat             ENUM('EN_ATTENTE_PAIEMENT', 'PAYEE', 'TERMINEE', 'ANNULEE', 'NO_SHOW') NOT NULL,
     prix_total       DECIMAL(10, 2) NOT NULL,

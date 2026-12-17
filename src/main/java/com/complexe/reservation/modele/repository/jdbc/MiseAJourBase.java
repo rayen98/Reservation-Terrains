@@ -11,7 +11,8 @@ import java.sql.Statement;
  * Met à niveau une base déjà installée, sans perdre ses données (pas besoin de réimporter schema.sql).
  * Chaque étape ne s'exécute qu'une fois : elle vérifie d'abord si la base est déjà à jour.
  * <ul>
- *   <li>colonne {@code reservation.nb_raquettes} : nombre de raquettes louées (une par joueur au plus) ;</li>
+ *   <li>colonne {@code reservation.nb_raquettes} : nombre de raquettes louées, de 0 à une par joueur ;
+ *       elle remplace l'ancienne colonne oui/non {@code avec_raquettes}, qui est supprimée ;</li>
  *   <li>colonne {@code recurrence.abonnement} : la récurrence est un abonnement d'un mois (4 semaines) ;</li>
  *   <li>noms des terrains de padel : « Padel 1 » devient « Terrain Padel A », « Padel 2 » devient « Terrain Padel B ».</li>
  * </ul>
@@ -32,6 +33,12 @@ public final class MiseAJourBase {
                             + "AFTER nb_joueurs");
                     // Anciennes réservations « avec raquettes » : une raquette par joueur.
                     st.executeUpdate("UPDATE reservation SET nb_raquettes = nb_joueurs WHERE avec_raquettes = TRUE");
+                }
+            }
+            if (colonneExiste(c, "reservation", "avec_raquettes")) {
+                // Le nombre de raquettes suffit : 0 = aucune.
+                try (Statement st = c.createStatement()) {
+                    st.executeUpdate("ALTER TABLE reservation DROP COLUMN avec_raquettes");
                 }
             }
             if (!colonneExiste(c, "recurrence", "abonnement")) {

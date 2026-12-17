@@ -13,6 +13,9 @@ public final class ControleurPrincipal {
 
     private final Application app;
     private final FenetrePrincipale vue;
+    /** Ferme l'espace connecté (ses onglets n'écoutent plus les événements). */
+    private Runnable fermerEspace = () -> {
+    };
 
     public ControleurPrincipal(Application app, FenetrePrincipale vue) {
         this.app = app;
@@ -20,13 +23,23 @@ public final class ControleurPrincipal {
     }
 
     public void afficherVisiteur() {
+        fermerEspace.run();
+        fermerEspace = () -> {
+        };
         vue.afficherVisiteur(new ControleurVisiteur(app).vue(), this::creerCompte, this::seConnecter);
     }
 
     private void connecte(Utilisateur utilisateur) {
-        Node espace = utilisateur.estGerant()
-                ? new ControleurGerant(app, utilisateur).vue()
-                : new ControleurClient(app, utilisateur, () -> vue.majNomConnecte(utilisateur)).vue();
+        Node espace;
+        if (utilisateur.estGerant()) {
+            ControleurGerant gerant = new ControleurGerant(app, utilisateur);
+            espace = gerant.vue();
+            fermerEspace = gerant::fermer;
+        } else {
+            ControleurClient client = new ControleurClient(app, utilisateur, () -> vue.majNomConnecte(utilisateur));
+            espace = client.vue();
+            fermerEspace = client::fermer;
+        }
         vue.afficherConnecte(utilisateur, espace, this::afficherVisiteur);
     }
 

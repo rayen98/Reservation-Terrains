@@ -7,7 +7,6 @@ import com.complexe.reservation.modele.evenement.PublicateurEvenements;
 import com.complexe.reservation.modele.observateur.EmailObservateur;
 import com.complexe.reservation.modele.observateur.JournalObservateur;
 import com.complexe.reservation.modele.observateur.ListeAttenteObservateur;
-import com.complexe.reservation.modele.observateur.StatistiquesObservateur;
 import com.complexe.reservation.modele.repository.ListeAttenteRepository;
 import com.complexe.reservation.modele.repository.NotificationRepository;
 import com.complexe.reservation.modele.repository.PaiementRepository;
@@ -66,7 +65,6 @@ public final class Application {
 
     private final Depots depots;
     private final PublicateurEvenements publicateur = new PublicateurEvenements();
-    private final StatistiquesObservateur statistiquesEnDirect = new StatistiquesObservateur();
     private final CompteService comptes;
     private final TerrainService terrains;
     private final TarifService tarifs;
@@ -93,7 +91,6 @@ public final class Application {
         publicateur.abonner(new JournalObservateur(depots.notifications()));
         publicateur.abonner(new EmailObservateur(envoyeurEmail));
         publicateur.abonner(new ListeAttenteObservateur(listeAttente));
-        publicateur.abonner(statistiquesEnDirect);
     }
 
     /** Application branchée sur MySQL (XAMPP), avec e-mails réels si {@code email.properties} existe. */
@@ -115,10 +112,6 @@ public final class Application {
 
     public PublicateurEvenements publicateur() {
         return publicateur;
-    }
-
-    public StatistiquesObservateur statistiquesEnDirect() {
-        return statistiquesEnDirect;
     }
 
     public CompteService comptes() {

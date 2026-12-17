@@ -10,28 +10,31 @@ import com.complexe.reservation.vue.OngletStatistiques;
 import com.complexe.reservation.vue.OngletTarifsSaisonniers;
 import com.complexe.reservation.vue.OngletTerrains;
 import com.complexe.reservation.vue.VueGerant;
+import java.util.List;
 import javafx.scene.Node;
 
 /** Espace du gérant : crée chaque onglet (vue) et son contrôleur. */
 public final class ControleurGerant {
 
     private final VueGerant vue;
+    private final List<ControleurOnglet> controleurs;
 
     public ControleurGerant(Application app, Utilisateur gerant) {
         OngletPlanning planning = new OngletPlanning();
-        new ControleurPlanning(planning, app, gerant);
         OngletRemboursements remboursements = new OngletRemboursements();
-        new ControleurRemboursements(remboursements, app, gerant);
         OngletTerrains terrains = new OngletTerrains();
-        new ControleurTerrains(terrains, app, gerant);
         OngletTarifsSaisonniers tarifsSaisonniers = new OngletTarifsSaisonniers();
-        new ControleurTarifsSaisonniers(tarifsSaisonniers, app, gerant);
         OngletComptes comptes = new OngletComptes();
-        new ControleurComptes(comptes, app, gerant);
         OngletStatistiques statistiques = new OngletStatistiques();
-        new ControleurStatistiques(statistiques, app, gerant);
         OngletMessages messages = new OngletMessages();
-        new ControleurMessages(messages, app, gerant);
+        controleurs = List.of(
+                new ControleurPlanning(planning, app, gerant),
+                new ControleurRemboursements(remboursements, app, gerant),
+                new ControleurTerrains(terrains, app, gerant),
+                new ControleurTarifsSaisonniers(tarifsSaisonniers, app, gerant),
+                new ControleurComptes(comptes, app, gerant),
+                new ControleurStatistiques(statistiques, app, gerant),
+                new ControleurMessages(messages, app, gerant));
 
         // Les contrôleurs sont branchés avant que les onglets soient affichés.
         vue = new VueGerant(planning, remboursements, terrains, tarifsSaisonniers, comptes, statistiques, messages);
@@ -39,5 +42,10 @@ public final class ControleurGerant {
 
     public Node vue() {
         return vue.racine();
+    }
+
+    /** À la déconnexion : les onglets cessent d'écouter les événements. */
+    public void fermer() {
+        controleurs.forEach(ControleurOnglet::fermer);
     }
 }

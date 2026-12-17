@@ -17,7 +17,7 @@ class ObserverTest {
     private final Contexte ctx = new Contexte();
 
     @Test
-    @DisplayName("Observer : une annulation prévient le client (journal + e-mail), le gérant et les statistiques")
+    @DisplayName("Observer : une annulation prévient le client (journal + e-mail) et le gérant")
     void annulationPrevientTousLesAbonnes() {
         Reservation r = ctx.reserverPadel(ctx.client, DEMAIN, LocalTime.of(10, 0), 90);
         ctx.app.reservations().annuler(ctx.client, r.getId());
@@ -27,7 +27,6 @@ class ObserverTest {
         assertTrue(ctx.app.depots().notifications().trouverPourGerants().getFirst()
                 .getMessage().contains("Sami Ben Ali"));
         assertEquals(2, ctx.emails.pour("sami@test.tn").size()); // confirmation + annulation
-        assertEquals(1, ctx.app.statistiquesEnDirect().nombre(TypeEvenement.RESERVATION_ANNULEE));
     }
 
     @Test

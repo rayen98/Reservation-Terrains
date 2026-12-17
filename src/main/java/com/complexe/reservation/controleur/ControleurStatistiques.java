@@ -9,7 +9,8 @@ import java.util.List;
 
 /**
  * UC16 Consulter les statistiques : le mois en cours, une année au choix (détail mois par mois) ou depuis
- * l'ouverture (détail année par année). Recalculées à chaque changement de période ou d'année.
+ * l'ouverture (détail année par année). Recalculées à chaque changement de période ou d'année, et dès qu'un
+ * événement est publié pendant qu'elles sont à l'écran (Observer).
  */
 public final class ControleurStatistiques extends ControleurOnglet {
 
@@ -19,6 +20,7 @@ public final class ControleurStatistiques extends ControleurOnglet {
         super(vue, app, gerant);
         this.vue = vue;
         vue.surChangement(this::rafraichir);
+        suivreLesEvenements();
     }
 
     @Override
