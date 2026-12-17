@@ -40,7 +40,7 @@ public final class OngletRemboursements extends Onglet {
     /** @param nomClient donne le nom du client de chaque remboursement (fourni par le contrôleur) */
     public void afficher(List<Paiement> remboursements, Function<Paiement, String> nomClient) {
         this.nomClient = nomClient;
-        Composants.remplir(table, remboursements);
+        Composants.remplirEnGardantSelection(table, remboursements, Paiement::getId);
     }
 
     /** Remboursement sélectionné, ou null. */

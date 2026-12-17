@@ -71,7 +71,7 @@ public final class OngletMesReservations extends Onglet {
                          List<InscriptionAttente> lesAttentes, ToIntFunction<InscriptionAttente> position) {
         this.terrains = terrains;
         this.position = position;
-        Composants.remplir(reservations, lesReservations);
+        Composants.remplirEnGardantSelection(reservations, lesReservations, Reservation::getId);
         Composants.remplir(attentes, lesAttentes);
     }
 

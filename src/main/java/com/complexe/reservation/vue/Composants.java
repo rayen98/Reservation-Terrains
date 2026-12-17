@@ -48,6 +48,20 @@ final class Composants {
         table.setItems(FXCollections.observableArrayList(lignes));
     }
 
+    /**
+     * Remplit le tableau et resélectionne la même ligne (même identifiant) qu'avant : un rechargement
+     * automatique ne fait pas perdre la ligne choisie.
+     */
+    static <T> void remplirEnGardantSelection(TableView<T> table, Collection<T> lignes, Function<T, Object> id) {
+        T avant = table.getSelectionModel().getSelectedItem();
+        remplir(table, lignes);
+        if (avant != null) {
+            Object idAvant = id.apply(avant);
+            table.getItems().stream().filter(l -> idAvant.equals(id.apply(l))).findFirst()
+                    .ifPresent(l -> table.getSelectionModel().select(l));
+        }
+    }
+
     private static final double HAUTEUR_LIGNE = 30;
     private static final double HAUTEUR_ENTETE = 32;
 

@@ -22,6 +22,7 @@ public final class ControleurMesReservations extends ControleurOnglet {
     public ControleurMesReservations(OngletMesReservations vue, Application app, Utilisateur client) {
         super(vue, app, client);
         this.vue = vue;
+        suivreLesEvenements(); // ex. une place se libère en liste d'attente
         lier(vue.boutonModifier(), this::modifier);
         lier(vue.boutonAnnuler(), this::annuler);
         lier(vue.boutonActualiser(), this::rafraichir);

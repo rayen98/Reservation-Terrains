@@ -52,7 +52,7 @@ en « Terrain Padel A » / « Terrain Padel B ». Chaque étape ne s'exécute qu
 | Gérant > Terrains et tarifs | UC14 terrains, UC15 prix de l'heure et des options |
 | Gérant > Tarifs saisonniers | UC19 |
 | Gérant > Clients | Liste de tous les comptes avec filtres « Tous les clients », « Comptes actifs », « Comptes suspendus », « Gérants » (nombre de comptes sur chaque bouton) ; modifier un client (nom, prénom, e-mail, téléphone, profil, nouveau mot de passe s'il l'a oublié) ; suspendre ; UC20 réactiver ; « Créer un compte client » (au comptoir ou au téléphone, mêmes règles que l'inscription) ; « Créer un compte gérant » pour un nouvel employé (un compte client ne change jamais de rôle) |
-| Gérant > Statistiques | UC16 : trois boutons, « Ce mois-ci » (toujours le mois en cours, rien à choisir), « Année » (année au choix, avec le détail mois par mois) et « Depuis l'ouverture » (de la première réservation à aujourd'hui, avec le détail année par année) ; réservations, taux d'occupation, annulations, absences, chiffre d'affaires ; recalculées dès qu'on change de bouton ou d'année |
+| Gérant > Statistiques | UC16 : trois boutons, « Ce mois-ci » (toujours le mois en cours, rien à choisir), « Année » (année au choix, avec le détail mois par mois) et « Depuis l'ouverture » (de la première réservation à aujourd'hui, avec le détail année par année) ; réservations, taux d'occupation, annulations, absences, chiffre d'affaires ; recalculées dès qu'on change de bouton ou d'année, et toutes seules quand un événement arrive pendant qu'elles sont à l'écran (Observer) |
 
 Toutes les actions passent par `Dialogues.executer` : une règle non respectée affiche son message
 (ENF06) et une saisie invalide est redemandée sans fermer l'application (ENF07). Les heures et nombres se
@@ -80,7 +80,7 @@ com.complexe.reservation
 │   ├── tarif/             pattern Strategy (PolitiqueTarifaire) + CalculateurPrix
 │   │   └── option/        pattern Decorator (Prestation, OptionRaquettes, OptionArbitre)
 │   ├── evenement/         pattern Observer : PublicateurEvenements, ObservateurReservation
-│   ├── observateur/       abonnés : journal, e-mail, liste d'attente, statistiques
+│   ├── observateur/       abonnés : journal, e-mail, liste d'attente
 │   ├── service/           cas d'utilisation (CompteService, ReservationService…)
 │   ├── repository/        interfaces DAO (le métier ne dépend que d'elles)
 │   │   ├── jdbc/          implémentation MySQL
@@ -93,6 +93,7 @@ com.complexe.reservation
 │   └── Onglet…            un onglet par groupe de cas d'utilisation
 └── controleur/            CONTRÔLEUR : un par écran ; reçoit les clics, appelle le modèle, met à jour la vue
     ├── ControleurPrincipal    navigation : visiteur, connexion, espace client ou gérant
+    ├── EcranObservateur       Observer : l'onglet affiché se recharge à chaque événement
     └── Controleur…            ControleurReserver, ControleurPlanning, ControleurTerrains…
 ```
 
@@ -123,12 +124,12 @@ classDiagram
     }
     class Reservation {
         id, clientId, terrainId, date, heureDebut, duree
-        nbJoueurs, avecRaquettes, avecArbitre, prixTotal
+        nbJoueurs, nbRaquettes, avecArbitre, prixTotal
         payer() annuler() terminer() declarerAbsence() verifierModification()
     }
     class Builder {
         client() terrain() creneau() joueurs()
-        avecRaquettes() avecArbitre() prix() modification()
+        raquettes() avecArbitre() prix() modification()
         build() Reservation
     }
     class EtatReservation {
@@ -187,7 +188,7 @@ classDiagram
     ObservateurReservation <|.. JournalObservateur
     ObservateurReservation <|.. EmailObservateur
     ObservateurReservation <|.. ListeAttenteObservateur
-    ObservateurReservation <|.. StatistiquesObservateur
+    ObservateurReservation <|.. EcranObservateur
     Utilisateur "1" -- "0..*" Reservation
     Terrain "1" -- "0..*" Reservation
     Recurrence "0..1" -- "0..*" Reservation
@@ -204,7 +205,7 @@ classDiagram
 | Strategy | `modele.tarif.PolitiqueTarifaire`, `TarifNormal/Etudiant/Abonne` | La remise par profil n'est pas codée en if/else ; une nouvelle offre = une nouvelle classe. |
 | Decorator | `modele.tarif.option.*` | Les options se cumulent librement sans une sous-classe par combinaison. |
 | State | `modele.etat.*` | Les règles des 5 états × 5 actions (payer, annuler, terminer, absence, modifier) sont regroupées par état ; une action interdite est refusée avec l'état actuel. |
-| Observer | `modele.evenement.*`, `modele.observateur.*` | Le service publie un événement ; journal, e-mail, liste d'attente et statistiques réagissent sans que le service les connaisse. |
+| Observer | `modele.evenement.*`, `modele.observateur.*` | Le service publie un événement ; journal, e-mail et liste d'attente réagissent sans que le service les connaisse (UC07, UC09, UC13, UC17). Côté interface, `controleur.EcranObservateur` recharge l'onglet affiché (planning, remboursements, statistiques UC16, mes réservations, notifications) : par exemple la ligne d'un match payé passe seule à « terminée », le chiffre d'affaires change dès un encaissement. Les onglets de saisie (Réserver, Mon compte, Terrains…) ne s'abonnent pas, pour ne pas effacer une saisie ; à la déconnexion, les onglets se désabonnent. |
 
 ## Choix d'interprétation des règles
 
@@ -261,7 +262,7 @@ classDiagram
 | `StatistiquesServiceTest` | UC16 : le mois en cours, un mois, une année mois par mois, depuis l'ouverture année par année |
 | `CompteServiceTest` | UC01, UC02, UC20, création d'un client par le gérant, Mon compte (informations, mot de passe, profil après la fin d'un abonnement) |
 | `MysqlIntegrationTest` | repositories JDBC sur la vraie base (ignoré si MySQL est éteint) |
-| `InterfaceTest` | construit tous les écrans JavaFX, réserve en appuyant sur les boutons, refuse de modifier une réservation payée |
+| `InterfaceTest` | construit tous les écrans JavaFX, réserve en appuyant sur les boutons, refuse de modifier une réservation payée ; Observer : les statistiques à l'écran se mettent à jour seules après un paiement, plus après la déconnexion |
 
 ## Reste à faire
 

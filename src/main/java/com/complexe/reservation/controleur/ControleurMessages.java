@@ -12,6 +12,7 @@ public final class ControleurMessages extends ControleurOnglet {
     public ControleurMessages(OngletMessages vue, Application app, Utilisateur utilisateur) {
         super(vue, app, utilisateur);
         this.vue = vue;
+        suivreLesEvenements(); // une nouvelle notification apparaît tout de suite
         lier(vue.boutonActualiser(), this::rafraichir);
     }
 

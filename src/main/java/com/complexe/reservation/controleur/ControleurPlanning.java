@@ -47,6 +47,7 @@ public final class ControleurPlanning extends ControleurOnglet {
         lier(vue.boutonAbsence(), this::absence);
         lier(vue.boutonAnnuler(), this::annuler);
         vue.surChangementPeriode(this::rafraichir);
+        suivreLesEvenements(); // ex. un match payé commence : la ligne passe seule à « terminée »
     }
 
     @Override
