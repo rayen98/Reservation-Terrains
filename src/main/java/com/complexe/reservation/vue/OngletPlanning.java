@@ -73,7 +73,9 @@ public final class OngletPlanning extends Onglet {
         table.getColumns().add(Composants.colonne("Joueurs", Reservation::getNbJoueurs));
         table.getColumns().add(Composants.colonne("Option", Onglet::options));
         table.getColumns().add(Composants.colonne("Montant", r -> Format.montant(r.getPrixTotal())));
-        table.getColumns().add(Composants.colonne("État", r -> r.getStatut().getLibelle()));
+        TableColumn<Reservation, String> etat = Composants.colonne("État", r -> r.getStatut().getLibelle());
+        etat.setMinWidth(160); // « en attente de paiement » en entier
+        table.getColumns().add(etat);
 
         // Séparation entre les jours : trait au-dessus du premier match du jour, un jour sur deux teinté.
         table.setRowFactory(t -> new TableRow<>() {
