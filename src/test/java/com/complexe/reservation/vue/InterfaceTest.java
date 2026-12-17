@@ -1,6 +1,7 @@
 package com.complexe.reservation.vue;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -19,6 +20,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -36,6 +38,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.Spinner;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
@@ -116,6 +119,54 @@ class InterfaceTest {
     @DisplayName("Espace gérant : tous les onglets s'ouvrent sans erreur")
     void espaceGerant() throws Exception {
         surFx(() -> ouvrirTous((TabPane) new ControleurGerant(app, gerant).vue()));
+        assertEquals(List.of(), erreurs);
+    }
+
+    @Test
+    @DisplayName("Statistiques : ce mois-ci, une année au choix (mois par mois) ou depuis l'ouverture ; plus par jours")
+    void statistiquesParMoisAnneeEtDepuisOuverture() throws Exception {
+        int padel = app.terrains().lister().getFirst().getId();
+        app.reservations().reserver(client, new DemandeReservation(padel, LocalDate.now().plusDays(1),
+                LocalTime.of(10, 0), 90, 4, 0, false));
+
+        surFx(() -> {
+            TabPane onglets = (TabPane) new ControleurGerant(app, gerant).vue();
+            Tab stats = onglets.getTabs().stream().filter(t -> t.getText().equals("Statistiques")).findFirst()
+                    .orElseThrow();
+            onglets.getSelectionModel().select(stats);
+            assertTrue(noeuds(stats.getContent()).noneMatch(n -> n instanceof DatePicker), "plus de choix par jours");
+            assertTrue(noeuds(stats.getContent()).noneMatch(n -> n instanceof ComboBox), "pas de choix du mois");
+            Spinner<?> annee = noeud(stats, Spinner.class);
+            TableView<?> detail = noeud(stats, TableView.class);
+            assertFalse(annee.isVisible(), "ce mois-ci : ni mois ni année à choisir");
+            assertFalse(detail.isVisible(), "pas de détail pour un mois");
+            assertTrue(noeuds(stats.getContent()).anyMatch(n -> n instanceof Label l
+                    && l.getText().equals("Ce mois-ci : " + Format.mois(YearMonth.now()))));
+
+            bouton(stats, ToggleButton.class, "Année").fire();
+            assertTrue(annee.isVisible(), "l'année se choisit");
+            assertEquals(12, detail.getItems().size(), "une ligne par mois");
+
+            bouton(stats, ToggleButton.class, "Depuis l'ouverture").fire();
+            assertFalse(annee.isVisible());
+            assertTrue(detail.isVisible());
+            assertTrue(noeuds(stats.getContent()).anyMatch(n -> n instanceof Label l
+                    && l.getText().startsWith("Depuis l'ouverture : du ")));
+        });
+        assertEquals(List.of(), erreurs);
+    }
+
+    @Test
+    @DisplayName("Clients : le gérant a un bouton pour créer le compte d'un client")
+    void gerantCreeUnClient() throws Exception {
+        surFx(() -> {
+            TabPane onglets = (TabPane) new ControleurGerant(app, gerant).vue();
+            Tab clients = onglets.getTabs().stream().filter(t -> t.getText().equals("Clients")).findFirst()
+                    .orElseThrow();
+            onglets.getSelectionModel().select(clients);
+            assertFalse(bouton(clients, "Créer un compte client").isDisabled());
+            bouton(clients, ToggleButton.class, "Tous les clients (1)").fire(); // les filtres partagés marchent
+        });
         assertEquals(List.of(), erreurs);
     }
 

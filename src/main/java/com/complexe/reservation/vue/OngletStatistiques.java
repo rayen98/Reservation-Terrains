@@ -1,59 +1,122 @@
 package com.complexe.reservation.vue;
 
-import com.complexe.reservation.modele.evenement.TypeEvenement;
-import com.complexe.reservation.modele.observateur.StatistiquesObservateur;
 import com.complexe.reservation.modele.service.StatistiquesService.Statistiques;
 import com.complexe.reservation.modele.util.Format;
 import java.time.LocalDate;
-import javafx.scene.control.Button;
-import javafx.scene.control.DatePicker;
+import java.time.YearMonth;
+import java.util.List;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.control.Spinner;
+import javafx.scene.control.TableView;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 
-/** Vue UC16 Consulter les statistiques : occupation, annulations, absences, chiffre d'affaires. */
+/**
+ * Vue UC16 Consulter les statistiques : réservations, taux d'occupation, annulations, absences, chiffre
+ * d'affaires. Trois choix : le mois en cours, une année au choix (avec le détail mois par mois) ou
+ * depuis l'ouverture (avec le détail année par année). Les chiffres changent dès qu'on change de choix.
+ */
 public final class OngletStatistiques extends Onglet {
 
-    private final DatePicker debut = Saisie.date(LocalDate.now().withDayOfMonth(1));
-    private final DatePicker fin = Saisie.date(LocalDate.now());
-    private final Button calculer = Composants.boutonPrincipal("Calculer");
+    /** Période des statistiques. */
+    public enum Periode {
+        MOIS("Ce mois-ci"),
+        ANNEE("Année"),
+        DEPUIS_OUVERTURE("Depuis l'ouverture");
+
+        private final String libelle;
+
+        Periode(String libelle) {
+            this.libelle = libelle;
+        }
+    }
+
+    private final BoutonsChoix<Periode> periodes = new BoutonsChoix<>(List.of(Periode.values()), p -> p.libelle);
+
+    private final Spinner<Integer> annee = new Spinner<>(2000, 2100, LocalDate.now().getYear());
+    private final Label titre = Composants.titre("");
     private final FlowPane cartes = new FlowPane(12, 12);
-    private final Label enDirect = Composants.aide("");
+    private final Label titreDetail = Composants.titre("");
+    private final TableView<Statistiques> detail = Composants.table("Aucune donnée");
 
     public OngletStatistiques() {
         super("Statistiques");
+        for (Node n : List.of(annee, titreDetail, detail)) {
+            n.managedProperty().bind(n.visibleProperty());
+        }
+
+        detail.getColumns().add(Composants.colonne("Période", this::libelleLigne));
+        detail.getColumns().add(Composants.colonne("Réservations", Statistiques::nbReservations));
+        detail.getColumns().add(Composants.colonne("Taux d'occupation", s -> s.tauxOccupation() + " %"));
+        detail.getColumns().add(Composants.colonne("Annulations", Statistiques::nbAnnulations));
+        detail.getColumns().add(Composants.colonne("Absences", Statistiques::nbAbsences));
+        detail.getColumns().add(Composants.colonne("Chiffre d'affaires", s -> Format.montant(s.chiffreAffaires())));
+
+        // L'année ne se choisit que pour « Année » ; « Ce mois-ci » est toujours le mois en cours.
+        periodes.surChangement(this::adapterChamps);
+        adapterChamps();
+
         setContent(Composants.page(
-                Composants.titre("Statistiques"),
-                Composants.ligne(new Label("Du"), debut, new Label("au"), fin, calculer),
+                Composants.ligne(periodes, Composants.espace(), annee),
+                titre,
                 cartes,
-                Composants.titre("Depuis le démarrage de l'application"),
-                enDirect));
+                titreDetail,
+                detail,
+                Composants.aide("Les réservations et le taux d'occupation comptent les matchs à leur date ; le "
+                        + "chiffre d'affaires compte les paiements encaissés à leur date, moins les remboursements.")));
     }
 
-    public DatePicker champDebut() {
-        return debut;
+    // ---- Champs lus par le contrôleur
+
+    public Periode periode() {
+        return periodes.valeur();
     }
 
-    public DatePicker champFin() {
-        return fin;
+
+    public int anneeChoisie() {
+        return annee.getValue();
     }
 
-    public Button boutonCalculer() {
-        return calculer;
+    /** Le contrôleur recalcule dès que le gérant change la période ou l'année. */
+    public void surChangement(Runnable action) {
+        periodes.surChangement(action);
+        annee.valueProperty().addListener((o, a, n) -> Dialogues.executer(action));
     }
 
-    public void afficher(Statistiques s, StatistiquesObservateur compteurs) {
+    // ---- Affichage
+
+    /**
+     * @param total   les chiffres de toute la période choisie
+     * @param lignes  le détail (mois par mois ou année par année), vide pour un mois
+     */
+    public void afficher(Statistiques total, List<Statistiques> lignes) {
+        titre.setText(switch (periode()) {
+            case MOIS -> "Ce mois-ci : " + Format.mois(YearMonth.from(total.debut()));
+            case ANNEE -> "Année " + total.debut().getYear();
+            case DEPUIS_OUVERTURE -> "Depuis l'ouverture : du " + Format.date(total.debut()) + " au "
+                    + Format.date(total.fin());
+        });
         cartes.getChildren().setAll(
-                carte("Réservations", String.valueOf(s.nbReservations())),
-                carte("Taux d'occupation", s.tauxOccupation() + " %"),
-                carte("Annulations", String.valueOf(s.nbAnnulations())),
-                carte("Absences", String.valueOf(s.nbAbsences())),
-                carte("Chiffre d'affaires", Format.montant(s.chiffreAffaires())));
+                carte("Réservations", String.valueOf(total.nbReservations())),
+                carte("Taux d'occupation", total.tauxOccupation() + " %"),
+                carte("Annulations", String.valueOf(total.nbAnnulations())),
+                carte("Absences", String.valueOf(total.nbAbsences())),
+                carte("Chiffre d'affaires", Format.montant(total.chiffreAffaires())));
+        titreDetail.setText(periode() == Periode.ANNEE ? "Mois par mois" : "Année par année");
+        Composants.remplir(detail, lignes);
+    }
 
-        enDirect.setText(compteurs.nombre(TypeEvenement.RESERVATION_CREEE) + " réservation(s), "
-                + compteurs.nombre(TypeEvenement.PAIEMENT_ENCAISSE) + " paiement(s), "
-                + compteurs.nombre(TypeEvenement.RESERVATION_ANNULEE) + " annulation(s), "
-                + compteurs.nombre(TypeEvenement.ABSENCE_DECLAREE) + " absence(s).");
+    private void adapterChamps() {
+        Periode periode = periodes.valeur();
+        annee.setVisible(periode == Periode.ANNEE);
+        titreDetail.setVisible(periode != Periode.MOIS);
+        detail.setVisible(periode != Periode.MOIS);
+    }
+
+    /** Une ligne du détail : le mois (vue Année) ou l'année (vue Depuis l'ouverture). */
+    private String libelleLigne(Statistiques s) {
+        return periode() == Periode.ANNEE ? Format.mois(s.debut().getMonth()) : String.valueOf(s.debut().getYear());
     }
 
     private static VBox carte(String libelle, String valeur) {

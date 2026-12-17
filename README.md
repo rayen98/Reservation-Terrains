@@ -51,8 +51,8 @@ en « Terrain Padel A » / « Terrain Padel B ». Chaque étape ne s'exécute qu
 | Gérant > Remboursements | UC09 étape 5 : remboursement remis |
 | Gérant > Terrains et tarifs | UC14 terrains, UC15 prix de l'heure et des options |
 | Gérant > Tarifs saisonniers | UC19 |
-| Gérant > Clients | Liste de tous les comptes avec filtres « Tous les clients », « Comptes actifs », « Comptes suspendus », « Gérants » (nombre de comptes sur chaque bouton) ; modifier un client (nom, prénom, e-mail, téléphone, profil, nouveau mot de passe s'il l'a oublié) ; suspendre ; UC20 réactiver ; « Créer un compte gérant » pour un nouvel employé (un compte client ne change jamais de rôle) |
-| Gérant > Statistiques | UC16 |
+| Gérant > Clients | Liste de tous les comptes avec filtres « Tous les clients », « Comptes actifs », « Comptes suspendus », « Gérants » (nombre de comptes sur chaque bouton) ; modifier un client (nom, prénom, e-mail, téléphone, profil, nouveau mot de passe s'il l'a oublié) ; suspendre ; UC20 réactiver ; « Créer un compte client » (au comptoir ou au téléphone, mêmes règles que l'inscription) ; « Créer un compte gérant » pour un nouvel employé (un compte client ne change jamais de rôle) |
+| Gérant > Statistiques | UC16 : trois boutons, « Ce mois-ci » (toujours le mois en cours, rien à choisir), « Année » (année au choix, avec le détail mois par mois) et « Depuis l'ouverture » (de la première réservation à aujourd'hui, avec le détail année par année) ; réservations, taux d'occupation, annulations, absences, chiffre d'affaires ; recalculées dès qu'on change de bouton ou d'année |
 
 Toutes les actions passent par `Dialogues.executer` : une règle non respectée affiche son message
 (ENF06) et une saisie invalide est redemandée sans fermer l'application (ENF07). Les heures et nombres se
@@ -63,8 +63,10 @@ et `traiterExpirations()` pour faire avancer les listes d'attente (RG10).
 Configuration :
 - **Base** : `src/main/resources/db.properties` (root sans mot de passe par défaut). Pour d'autres valeurs,
   créer `db.local.properties` à la racine (non versionné).
-- **E-mails** : copier `email.properties.exemple` en `email.properties` (non versionné). Sans ce fichier,
-  les e-mails sont seulement écrits dans les logs.
+- **E-mails** : copier `email.properties.exemple` en `email.properties` (non versionné) et y mettre l'adresse Gmail
+  du complexe et son mot de passe d'application. Sans ce fichier, les e-mails sont seulement écrits dans les logs.
+  Les e-mails partent en arrière-plan (l'écran ne se fige pas). Tant que la base contient des comptes de test,
+  garder `smtp.redirigerVers` : tous les e-mails arrivent alors à votre adresse, avec le vrai destinataire dans l'objet.
 
 ## Architecture (MVC)
 
@@ -256,7 +258,8 @@ classDiagram
 | `ReservationServiceTest` | RG03, RG07, RG08, RG09, RG13, RG15, UC11 abonnement, UC12 automatisé |
 | `ListeAttenteServiceTest` | RG10, UC07 |
 | `ObserverTest` | Observer, UC17 |
-| `CompteServiceTest` | UC01, UC02, UC20, Mon compte (informations, mot de passe, profil après la fin d'un abonnement) |
+| `StatistiquesServiceTest` | UC16 : le mois en cours, un mois, une année mois par mois, depuis l'ouverture année par année |
+| `CompteServiceTest` | UC01, UC02, UC20, création d'un client par le gérant, Mon compte (informations, mot de passe, profil après la fin d'un abonnement) |
 | `MysqlIntegrationTest` | repositories JDBC sur la vraie base (ignoré si MySQL est éteint) |
 | `InterfaceTest` | construit tous les écrans JavaFX, réserve en appuyant sur les boutons, refuse de modifier une réservation payée |
 

@@ -85,7 +85,8 @@ public final class Application {
                 depots.paiements(), depots.recurrences(), calculateurPrix, publicateur, horloge);
         this.listeAttente = new ListeAttenteService(depots.listeAttente(), reservations, depots.utilisateurs(),
                 publicateur, horloge);
-        this.statistiques = new StatistiquesService(depots.reservations(), depots.paiements(), depots.terrains());
+        this.statistiques = new StatistiquesService(depots.reservations(), depots.paiements(), depots.terrains(),
+                horloge);
         this.messagerie = new MessagerieService(depots.notifications());
 
         // Observer : chaque destinataire s'abonne ; un nouveau canal = une classe + une ligne ici.

@@ -148,6 +148,16 @@ public class CompteService {
     }
 
     /**
+     * Le gérant crée le compte d'un client (au comptoir, au téléphone) : mêmes règles que l'inscription UC01,
+     * profil normal ou étudiant.
+     */
+    public Utilisateur creerClient(Utilisateur gerant, String nom, String prenom, String email, String telephone,
+                                   String motDePasse, Profil profil) {
+        Autorisation.exigerGerant(gerant);
+        return creerCompte(nom, prenom, email, telephone, motDePasse, profil);
+    }
+
+    /**
      * Un gérant connecté crée le compte d'un nouveau gérant (un employé). C'est le seul moyen d'obtenir le rôle
      * gérant : l'inscription publique ne crée que des clients, et un compte client ne change jamais de rôle.
      */

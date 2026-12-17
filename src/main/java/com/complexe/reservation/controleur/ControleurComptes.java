@@ -16,7 +16,7 @@ import java.util.Map;
 /**
  * Onglet « Clients » du gérant : liste des comptes filtrée (tous, actifs, suspendus, gérants),
  * modification d'un client, suspension, UC20 réactivation (RG09 : le compteur d'absences repart à zéro)
- * et création d'un compte gérant.
+ * création d'un compte client (au comptoir) et d'un compte gérant.
  */
 public final class ControleurComptes extends ControleurOnglet {
 
@@ -28,6 +28,7 @@ public final class ControleurComptes extends ControleurOnglet {
         lier(vue.boutonModifier(), this::modifier);
         lier(vue.boutonSuspendre(), this::suspendre);
         lier(vue.boutonReactiver(), this::reactiver);
+        lier(vue.boutonCreerClient(), this::creerClient);
         lier(vue.boutonCreerGerant(), this::creerGerant);
         lier(vue.boutonActualiser(), this::rafraichir);
         vue.surChangementFiltre(this::rafraichir);
@@ -90,19 +91,28 @@ public final class ControleurComptes extends ControleurOnglet {
         }
     }
 
+    private void creerClient() {
+        FenetresCompte.creationClient(saisie -> app.comptes().creerClient(utilisateur, saisie.nom(), saisie.prenom(),
+                saisie.email(), saisie.telephone(), confirme(saisie), saisie.profil())).ifPresent(c -> {
+            Dialogues.info("Compte client créé pour " + c.nomComplet() + " (" + c.getEmail() + ").");
+            rafraichir();
+        });
+    }
+
     private void creerGerant() {
-        FenetresCompte.creationGerant(this::inscrireGerant).ifPresent(g -> {
+        FenetresCompte.creationGerant(saisie -> app.comptes().creerGerant(utilisateur, saisie.nom(), saisie.prenom(),
+                saisie.email(), saisie.telephone(), confirme(saisie))).ifPresent(g -> {
             Dialogues.info("Compte gérant créé pour " + g.nomComplet() + " (" + g.getEmail() + ").");
             rafraichir();
         });
     }
 
-    private Utilisateur inscrireGerant(Inscription saisie) {
+    /** Le mot de passe saisi, s'il est identique à sa confirmation. */
+    private static String confirme(Inscription saisie) {
         if (!saisie.motDePasse().equals(saisie.confirmation())) {
             throw new RegleMetierException("COMPTE", "Les deux mots de passe ne sont pas identiques");
         }
-        return app.comptes().creerGerant(utilisateur, saisie.nom(), saisie.prenom(), saisie.email(),
-                saisie.telephone(), saisie.motDePasse());
+        return saisie.motDePasse();
     }
 
     /** Compte sélectionné, ou null avec un message. */

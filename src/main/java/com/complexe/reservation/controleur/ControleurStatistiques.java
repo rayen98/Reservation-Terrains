@@ -2,11 +2,15 @@ package com.complexe.reservation.controleur;
 
 import com.complexe.reservation.modele.Application;
 import com.complexe.reservation.modele.Utilisateur;
-import com.complexe.reservation.modele.service.StatistiquesService.Statistiques;
+import com.complexe.reservation.modele.service.StatistiquesService;
 import com.complexe.reservation.vue.OngletStatistiques;
-import com.complexe.reservation.vue.Saisie;
+import java.time.Year;
+import java.util.List;
 
-/** UC16 Consulter les statistiques : occupation, annulations, absences, chiffre d'affaires. */
+/**
+ * UC16 Consulter les statistiques : le mois en cours, une année au choix (détail mois par mois) ou depuis
+ * l'ouverture (détail année par année). Recalculées à chaque changement de période ou d'année.
+ */
 public final class ControleurStatistiques extends ControleurOnglet {
 
     private final OngletStatistiques vue;
@@ -14,13 +18,17 @@ public final class ControleurStatistiques extends ControleurOnglet {
     public ControleurStatistiques(OngletStatistiques vue, Application app, Utilisateur gerant) {
         super(vue, app, gerant);
         this.vue = vue;
-        lier(vue.boutonCalculer(), this::rafraichir);
+        vue.surChangement(this::rafraichir);
     }
 
     @Override
     protected void rafraichir() {
-        Statistiques s = app.statistiques().calculer(utilisateur, Saisie.valeur(vue.champDebut(), "Du"),
-                Saisie.valeur(vue.champFin(), "Au"));
-        vue.afficher(s, app.statistiquesEnDirect());
+        StatistiquesService stats = app.statistiques();
+        Year annee = Year.of(vue.anneeChoisie());
+        switch (vue.periode()) {
+            case MOIS -> vue.afficher(stats.moisEnCours(utilisateur), List.of());
+            case ANNEE -> vue.afficher(stats.annee(utilisateur, annee), stats.moisParMois(utilisateur, annee));
+            case DEPUIS_OUVERTURE -> vue.afficher(stats.depuisOuverture(utilisateur), stats.anneeParAnnee(utilisateur));
+        }
     }
 }
